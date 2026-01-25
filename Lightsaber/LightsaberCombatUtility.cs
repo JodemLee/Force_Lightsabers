@@ -83,7 +83,7 @@ namespace Lightsaber
                                                           parryMessage,
                                                           Color.yellow);
 
-
+  
                                 var parryingWeapon = targetPawn.equipment?.Primary;
                                 if (parryingWeapon != null)
                                 {
@@ -179,7 +179,6 @@ namespace Lightsaber
                     return true;
                 }
             }
-
             return false;
         }
 
@@ -431,6 +430,84 @@ namespace Lightsaber
                     pawn.Map.flecks.CreateFleck(fleckData);
                 }
             }
+        }
+
+        public static void TrySwitchAiStanceAfterParry(Pawn attacker, Pawn defender)
+        {
+
+            if (attacker.Faction != Faction.OfPlayer && attacker != defender)
+            {
+                TrySwitchAiStance(attacker, defender);
+            }
+        }
+
+        public static void TrySwitchAiStance(Pawn aiPawn, Pawn playerPawn)
+        {
+
+            var currentStanceHediff = aiPawn?.health?.hediffSet?.GetFirstHediffOfDef(LightsaberDefOf.Lightsaber_Stance);
+
+            var playerStanceHediff = playerPawn?.health?.hediffSet?.GetFirstHediffOfDef(LightsaberDefOf.Lightsaber_Stance);
+            var playerStanceData = playerStanceHediff?.def.GetModExtension<DefStanceAngles>()?
+                .GetStanceDataForSeverity(playerStanceHediff.Severity);
+
+            var stanceExtension = LightsaberDefOf.Lightsaber_Stance.GetModExtension<DefStanceAngles>();
+            if (stanceExtension == null) return;
+
+            var newStance = SelectOptimalStance(stanceExtension, playerStanceData);
+            if (newStance == null) return;
+
+            ApplyStanceToPawn(aiPawn, newStance);
+            ShowStanceChangeMote(aiPawn, newStance, true);
+        }
+
+        public static void ApplyStanceToPawn(Pawn pawn, StanceData stance)
+        {
+            // Remove current stance if exists
+            var currentStance = pawn.health.hediffSet.GetFirstHediffOfDef(LightsaberDefOf.Lightsaber_Stance);
+            if (currentStance != null)
+            {
+                pawn.health.RemoveHediff(currentStance);
+            }
+
+            // Apply new stance
+            Hediff newStanceHediff = HediffMaker.MakeHediff(LightsaberDefOf.Lightsaber_Stance, pawn);
+            newStanceHediff.Severity = stance.MinSeverity;
+            pawn.health.AddHediff(newStanceHediff);
+        }
+
+        public static StanceData SelectOptimalStance(DefStanceAngles stanceExtension, StanceData opponentStance)
+        {
+            if (stanceExtension?.stanceData == null || !stanceExtension.stanceData.Any())
+                return null;
+
+            if (opponentStance == null)
+                return stanceExtension.stanceData.RandomElement();
+
+            var counterStances = stanceExtension.stanceData
+                .Where(s => s.StrongAgainst.Contains(opponentStance.StanceID))
+                .ToList();
+
+            if (counterStances.Any())
+                return counterStances.RandomElementByWeight(s =>
+                    s.StrongAgainst.Count(so => so == opponentStance.StanceID));
+
+            var safeStances = stanceExtension.stanceData
+                .Where(s => !opponentStance.StrongAgainst.Contains(s.StanceID))
+                .ToList();
+
+            return safeStances.Any() ? safeStances.RandomElement() : stanceExtension.stanceData.RandomElement();
+        }
+
+        public static void ShowStanceChangeMote(Pawn pawn, StanceData stance, bool isAi)
+        {
+            string text = isAi ? "AI switches to " : "You switch to ";
+            text += stance.ShortLabel ?? stance.StanceID;
+
+            MoteMaker.ThrowText(pawn.DrawPos + new Vector3(0, 0, 0.5f),
+                pawn.Map,
+                text,
+                isAi ? Color.red : Color.green,
+                2.5f);
         }
 
         #endregion

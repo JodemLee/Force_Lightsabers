@@ -27,7 +27,7 @@ namespace Lightsaber.Ability
             }
             else
             {
-                Messages.Message("No limbs are left to amputate.", MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_NoLimbsLeftToAmputate".Translate(), MessageTypeDefOf.RejectInput);
             }
         }
 
@@ -47,7 +47,7 @@ namespace Lightsaber.Ability
             if (target.Pawn == null)
             {
                 if (throwMessages)
-                    Messages.Message("AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
@@ -55,7 +55,7 @@ namespace Lightsaber.Ability
             if (availableLimbs == null || availableLimbs.Count == 0)
             {
                 if (throwMessages)
-                    Messages.Message("No limbs are left to amputate.", MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_NoLimbsLeftToAmputate".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
@@ -69,7 +69,7 @@ namespace Lightsaber.Ability
                 var parts = FindManipulationTargets(target.Pawn);
                 if (parts != null && parts.Count > 0)
                 {
-                    return "TargetLimbs".Translate() + ": " +
+                    return "Force_TargetLimbs".Translate() + ": " +
                            string.Join(", ", parts.Take(3).Select(p => p.Label)) +
                            (parts.Count > 3 ? "..." : "");
                 }

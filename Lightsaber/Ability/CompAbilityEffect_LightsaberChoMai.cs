@@ -1,9 +1,5 @@
 ﻿using RimWorld;
-using System;
-using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Verse;
 
 namespace Lightsaber.Ability
@@ -27,7 +23,7 @@ namespace Lightsaber.Ability
             }
             else
             {
-                Messages.Message("No manipulable limbs are left.", MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_NoLimbsLeftToManipulate".Translate(), MessageTypeDefOf.RejectInput);
             }
         }
 
@@ -46,14 +42,14 @@ namespace Lightsaber.Ability
             if (target.Pawn == null)
             {
                 if (throwMessages)
-                    Messages.Message("AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
             if (FindManipulationTarget(target.Pawn) == null)
             {
                 if (throwMessages)
-                    Messages.Message("No manipulable limbs are left.", MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_NoLimbsLeftToManipulate".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 

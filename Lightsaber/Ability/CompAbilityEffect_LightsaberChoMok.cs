@@ -21,7 +21,7 @@ namespace Lightsaber.Ability
             }
             else
             {
-                Messages.Message("No limbs are left to amputate.", MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_NoLimbsLeftToAmputate".Translate(), MessageTypeDefOf.RejectInput);
             }
         }
 
@@ -41,14 +41,14 @@ namespace Lightsaber.Ability
             if (target.Pawn == null)
             {
                 if (throwMessages)
-                    Messages.Message("AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
             if (FindManipulationTarget(target.Pawn) == null)
             {
                 if (throwMessages)
-                    Messages.Message("No limbs are left to amputate.", MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_NoLimbsLeftToAmputate".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 

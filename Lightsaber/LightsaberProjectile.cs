@@ -227,14 +227,12 @@ namespace Lightsaber
             {
                 if (this.Destroyed || !this.Spawned)
                 {
-                    Log.Warning("Trying to impact with destroyed or unspawned projectile");
                     return;
                 }
 
                 Map map = this.Map;
                 if (map == null)
                 {
-                    Log.Warning("Projectile map is null during impact");
                     return;
                 }
 
@@ -258,14 +256,12 @@ namespace Lightsaber
 
                         if (!moteSpawnPos.IsValid)
                         {
-                            Log.Warning("Invalid mote spawn position");
                             return;
                         }
 
                         MoteLightSaberReturn mote = (MoteLightSaberReturn)ThingMaker.MakeThing(ThingDef.Named("Mote_LightSaberReturn"));
                         if (mote == null)
                         {
-                            Log.Warning("Failed to create return mote");
                             return;
                         }
 
@@ -276,7 +272,6 @@ namespace Lightsaber
                         Thing spawnedMote = GenSpawn.Spawn(mote, moteSpawnPos, map);
                         if (spawnedMote == null)
                         {
-                            Log.Warning("Failed to spawn return mote");
                             return;
                         }
 
@@ -480,7 +475,6 @@ namespace Lightsaber
 
             if (Graphic == null) // Now checks the correct graphic via the property
             {
-                Log.Warning("Graphic is null in MoteLightSaberReturn.TimeInterval");
                 return;
             }
 

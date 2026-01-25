@@ -34,7 +34,6 @@ namespace Lightsaber
         {
             base.ExposeData();
             Scribe_Values.Look(ref spinRate, "spinRate", 9f);
-            Scribe_Values.Look(ref entropyGain, "entropyGain", 20f);
             Scribe_Values.Look(ref deflectionMultiplier, "deflectionMultiplier", 1f);
             Scribe_Values.Look(ref DeflectionSpin, "deflectionspin", false);
             Scribe_Values.Look(ref customStance, "customStance", false);
@@ -92,15 +91,13 @@ namespace Lightsaber
             Lightsaber_Mod = this;
             settings = GetSettings<ForceLightsabers_ModSettings>();
             var harmony = HarmonyPatches.harmonyPatch;
-            harmony.Patch(original: AccessTools.PropertyGetter(typeof(ShaderTypeDef), nameof(ShaderTypeDef.Shader)),
-                prefix: new HarmonyMethod(typeof(TheForceLightsaber_Mod),
-                    nameof(ShaderFromAssetBundle)));
+           
         }
 
         public static void ShaderFromAssetBundle(ShaderTypeDef __instance, ref Shader ___shaderInt)
         {
             if (__instance is not LightsaberShaderDef) return;
-            ___shaderInt = LightsaberGlowShaderLoader.ForceBundle.LoadAsset<Shader>(__instance.shaderPath);
+            ___shaderInt = LightsaberGlowShaderLoader.LightsaberBundle.LoadAsset<Shader>(__instance.shaderPath);
 
             if (___shaderInt is null)
             {
@@ -118,7 +115,7 @@ namespace Lightsaber
                     : throw new PlatformNotSupportedException("Unsupported Platform");
 
                 string bundlePath = Path.Combine(Content.RootDir,
-                    @"AssetBundles\" + text + "\\lightsabershaderglow.assetbundle");
+                    @"Asset_Bundles\" + text + "\\lightsabershaderglow.assetbundle");
 
                 AssetBundle bundle = AssetBundle.LoadFromFile(bundlePath);
 
@@ -213,9 +210,6 @@ namespace Lightsaber
 
             listingStandard.Label("Force_DeflectionChance".Translate() + ": " + ForceLightsabers_ModSettings.deflectionMultiplier);
             ForceLightsabers_ModSettings.deflectionMultiplier = listingStandard.Slider(ForceLightsabers_ModSettings.deflectionMultiplier, 0.1f, 20f);
-
-            listingStandard.Label("Force_Entropy_Gain".Translate() + ": " + ForceLightsabers_ModSettings.entropyGain);
-            ForceLightsabers_ModSettings.entropyGain = listingStandard.Slider(ForceLightsabers_ModSettings.entropyGain, 1f, 20f);
 
             listingStandard.CheckboxLabeled("Force.DeflectionSpin".Translate(), ref ForceLightsabers_ModSettings.DeflectionSpin, "Force.DeflectionSpinDesc".Translate());
             listingStandard.CheckboxLabeled("Force.CustomStance".Translate(), ref ForceLightsabers_ModSettings.customStance, "Force.CustomStanceDesc".Translate());

@@ -1,4 +1,5 @@
-﻿using RimWorld;
+﻿using Lightsaber.Dueling_System;
+using RimWorld;
 using System.Collections.Generic;
 using Verse;
 using Verse.AI.Group;
@@ -8,17 +9,22 @@ namespace Lightsaber
 {
     internal class RitualBehavior_LightsaberDuel : RitualBehaviorWorker
     {
-        private const int MinSpectatorCells = 20;
-        private const int RequiredDuelistCells = 2;
-        private const float PreviewRingRadius = 5.9f;
-
         private Sustainer soundPlaying;
 
-        public static readonly IntRange RadiusRangeSpectators = new IntRange(5, 7);
-        public static readonly int RadiusRangeLeader = 3;
-        public static readonly int RadiusRangeDuelists = 2;
-
         public override Sustainer SoundPlaying => soundPlaying;
+
+        private int MinSpectatorCells => Props?.minSpectatorCells ?? 20;
+        private int RequiredDuelistCells => Props?.requiredDuelistCells ?? 2;
+        private float PreviewRingRadius => Props?.previewRingRadius ?? 5.9f;
+
+        private IntRange RadiusRangeSpectators => Props?.radiusRangeSpectators ?? new IntRange(5, 7);
+        private int RadiusRangeLeader => Props?.radiusRangeLeader ?? 3;
+        private int RadiusRangeDuelists => Props?.radiusRangeDuelists ?? 2;
+
+        private SoundDef DuelMusicSoundDef => Props?.duelMusicSoundDef ?? SoundDefOf.DuelMusic;
+
+        private RitualBehaviorProperties_LightsaberDuel Props =>
+            def.GetModExtension<RitualBehaviorProperties_LightsaberDuel>();
 
         public RitualBehavior_LightsaberDuel() { }
 
@@ -91,7 +97,7 @@ namespace Lightsaber
                 if (soundPlaying == null || soundPlaying.Ended)
                 {
                     TargetInfo selectedTarget = ritual.selectedTarget;
-                    soundPlaying = SoundDefOf.DuelMusic.TrySpawnSustainer(
+                    soundPlaying = DuelMusicSoundDef.TrySpawnSustainer(
                         SoundInfo.InMap(new TargetInfo(selectedTarget.Cell, selectedTarget.Map),
                         MaintenanceType.PerTick));
                 }

@@ -25,7 +25,6 @@ namespace Lightsaber
         {
             if (lightsaberComp?.HiltManager?.SelectedHilt != null)
             {
-                // Create a new graphic with both hilt colors
                 var graphicData = lightsaberComp.HiltManager.SelectedHilt.graphicData;
                 yield return graphicData.Graphic.GetColoredVersion(
                     graphicData.Graphic.Shader,
@@ -48,7 +47,6 @@ namespace Lightsaber
 
         public override Color ColorFor(Pawn pawn)
         {
-            // Return just the primary color (HiltColorOne) for compatibility
             return lightsaberComp?.HiltManager?.HiltColorOne ??
                    primaryEquipment?.DrawColor ??
                    base.ColorFor(pawn);
@@ -60,6 +58,7 @@ namespace Lightsaber
             {
                 return lightsaberComp.HiltManager.SelectedHilt.graphicData.texPath;
             }
+            else
             if (primaryEquipment?.def?.graphicData != null)
             {
                 return primaryEquipment.def.graphicData.texPath;

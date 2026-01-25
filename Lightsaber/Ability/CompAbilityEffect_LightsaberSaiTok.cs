@@ -14,7 +14,7 @@ namespace Lightsaber.Ability
         {
             if (target.Pawn == null)
             {
-                Messages.Message("Invalid target.", MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_InvalidTarget".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 
@@ -23,11 +23,10 @@ namespace Lightsaber.Ability
             {
                 var limb = movableLimbs.RandomElement();
                 LightsaberCombatUtility.DestroyLimb(parent.pawn, target.Pawn, limb);
-
             }
             else
             {
-                Messages.Message("No movable limbs left to amputate.", MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_NoMovableLimbsLeft".Translate(), MessageTypeDefOf.RejectInput);
             }
         }
 
@@ -46,7 +45,7 @@ namespace Lightsaber.Ability
             if (target.Pawn == null)
             {
                 if (throwMessages)
-                    Messages.Message("AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
@@ -54,7 +53,7 @@ namespace Lightsaber.Ability
             if (movableLimbs == null || movableLimbs.Count == 0)
             {
                 if (throwMessages)
-                    Messages.Message("No movable limbs left to amputate.", MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_NoMovableLimbsLeft".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
@@ -68,8 +67,8 @@ namespace Lightsaber.Ability
                 var parts = FindMovableLimbs(target.Pawn);
                 if (parts?.Count > 0)
                 {
-                    return "PotentialTargets".Translate() + ": " +
-                           parts.Count + " movable limbs";
+                    return "Force_PotentialTargets".Translate() + ": " +
+                           "Force_MovableLimbsCount".Translate(parts.Count);
                 }
             }
             return base.ExtraLabelMouseAttachment(target);

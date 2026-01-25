@@ -10,6 +10,9 @@ namespace Lightsaber.Ability
 {
     internal class CompAbilityEffect_LightsaberChoSun : CompAbilityEffect_LightsaberCombat
     {
+        private BodyPartRecord cachedTargetPart;
+        private LocalTargetInfo lastTarget;
+
         protected override void AttackTarget(LocalTargetInfo target)
         {
             if (target.Pawn == null) return;
@@ -21,7 +24,7 @@ namespace Lightsaber.Ability
             }
             else
             {
-                Messages.Message("No limbs are left to manipulate.", MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_NoLimbsLeftToManipulate".Translate(), MessageTypeDefOf.RejectInput);
             }
         }
 
@@ -41,14 +44,14 @@ namespace Lightsaber.Ability
             if (target.Pawn == null)
             {
                 if (throwMessages)
-                    Messages.Message("AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_AbilityCanOnlyTargetPawns".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
             if (FindManipulationTarget(target.Pawn) == null)
             {
                 if (throwMessages)
-                    Messages.Message("No limbs are left to manipulate.", MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_NoLimbsLeftToManipulate".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
@@ -59,13 +62,25 @@ namespace Lightsaber.Ability
         {
             if (target.Pawn != null)
             {
-                var part = FindManipulationTarget(target.Pawn);
-                if (part != null)
+                if (lastTarget != target || cachedTargetPart == null)
                 {
-                    return "TargetLimb".Translate() + ": " + part.Label;
+                    cachedTargetPart = FindManipulationTarget(target.Pawn);
+                    lastTarget = target;
+                }
+
+                if (cachedTargetPart != null)
+                {
+                    return "Force_TargetLimb".Translate() + ": " + cachedTargetPart.Label;
                 }
             }
             return base.ExtraLabelMouseAttachment(target);
+        }
+
+        public override void Apply(LocalTargetInfo target, LocalTargetInfo dest)
+        {
+            base.Apply(target, dest);
+            cachedTargetPart = null;
+            lastTarget = default(LocalTargetInfo);
         }
     }
 }

@@ -14,7 +14,7 @@ namespace Lightsaber.Ability
         {
             if (target.Pawn == null || target.Pawn.equipment?.Primary == null)
             {
-                Messages.Message("TargetHasNoWeapon".Translate(), MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_TargetHasNoWeapon".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 
@@ -34,7 +34,7 @@ namespace Lightsaber.Ability
             if (target.Pawn?.equipment?.Primary == null)
             {
                 if (throwMessages)
-                    Messages.Message("TargetHasNoWeapon".Translate(), MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_TargetHasNoWeapon".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
@@ -45,7 +45,7 @@ namespace Lightsaber.Ability
         {
             if (target.Pawn?.equipment?.Primary != null)
             {
-                return "TargetWeapon".Translate() + ": " + target.Pawn.equipment.Primary.LabelCap;
+                return "Force_TargetWeapon".Translate() + ": " + target.Pawn.equipment.Primary.LabelCap;
             }
             return base.ExtraLabelMouseAttachment(target);
         }

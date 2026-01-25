@@ -1,13 +1,11 @@
-﻿using Lightsaber;
-using RimWorld;
+﻿using RimWorld;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.Remoting.Messaging;
 using UnityEngine;
 using Verse;
-using Verse.AI.Group;
 using Verse.Sound;
-using static RimWorld.EffecterMaintainer;
 
 namespace Lightsaber
 {
@@ -44,7 +42,7 @@ namespace Lightsaber
             set
             {
                 bladeLength = value;
-                targetScaleForCore1AndBlade1 = new Vector3(bladeLength, 1f, bladeLength);
+                targetScaleForCore1AndBlade1 = new Vector3(1, 1f, 1) * bladeLength;
                 SetShaderProperties();
             }
         }
@@ -55,13 +53,15 @@ namespace Lightsaber
             set
             {
                 bladeLength2 = value;
-                targetScaleForCore2AndBlade2 = new Vector3(bladeLength2, 1f, bladeLength2);
+                targetScaleForCore2AndBlade2 = new Vector3(1, 1f, 1) * bladeLength;
                 SetShaderProperties();
             }
         }
 
         public float minBladeLength;
         public float maxBladeLength;
+        public float minBladeLength2;
+        public float maxBladeLength2;
 
         // Animation and Rotation
         public bool IsThrowingWeapon = false;
@@ -85,6 +85,7 @@ namespace Lightsaber
 
         // Hilt Management
         private HiltManager _hiltManager = new HiltManager();
+
 
         // Sound and Effects
         public List<SoundDef> lightsaberSound => Props.lightsaberSound ?? new List<SoundDef>();
@@ -111,19 +112,81 @@ namespace Lightsaber
             set => animationDeflectionTicks = value;
         }
 
-        private Pawn cachedWearer;
+        public Pawn cachedWearer;
+
+        private CompEquippable compEquippable;
+        public CompEquippable GetEquippable
+        {
+            get
+            {
+                // Always re-validate the cache before returning
+                if (compEquippable != null && (compEquippable.parent != parent || !parent.Spawned))
+                {
+                    compEquippable = null;
+                    gettingEquippable = false;
+                }
+
+                if (compEquippable == null && !gettingEquippable)
+                {
+                    gettingEquippable = true;
+                    try
+                    {
+                        CacheComps();
+                    }
+                    finally
+                    {
+                        gettingEquippable = false;
+                    }
+                }
+                return compEquippable;
+            }
+        }
+        private bool gettingEquippable = false;
+
+        private void CacheComps()
+        {
+            var comps = parent.AllComps;
+            for (int i = 0; i < comps.Count; i++)
+            {
+                var comp = comps[i];
+                if (comp is CompEquippable equippable)
+                {
+                    compEquippable = equippable;
+                }
+            }
+        }
+
+
+        private bool IsActuallyEquippedBy(Pawn pawn)
+        {
+            if (pawn == null || pawn.equipment == null || !pawn.Spawned)
+                return false;
+
+            // Check if this weapon is in the pawn's equipment list
+            var equipmentList = pawn.equipment.AllEquipmentListForReading;
+            for (int i = 0; i < equipmentList.Count; i++)
+            {
+                if (equipmentList[i] == parent)
+                    return true;
+            }
+            return false;
+        }
 
         public Pawn Wearer
         {
             get
             {
+                // Clear cache if parent holder changed
                 if (cachedWearer != null && parent.ParentHolder != cachedWearer)
                 {
                     cachedWearer = null;
                 }
+
+                // Return cached wearer if valid
                 if (cachedWearer != null && cachedWearer.Spawned)
                     return cachedWearer;
 
+                // Check different holder types
                 if (parent?.ParentHolder is Pawn_EquipmentTracker tracker)
                     cachedWearer = tracker.pawn;
                 else if (parent?.ParentHolder is Pawn_InventoryTracker inventory)
@@ -142,8 +205,46 @@ namespace Lightsaber
 
         public HiltManager HiltManager => _hiltManager;
         public List<HiltPartCategoryDef> AllowedCategories => Props?.allowedCategories ?? new List<HiltPartCategoryDef>();
+        private Dictionary<HiltPartDef, bool> _hiltPartAbilitiesGranted = new Dictionary<HiltPartDef, bool>();
+        private Dictionary<HediffDef, bool> _hiltPartHediffsGranted = new Dictionary<HediffDef, bool>();
+        public void DebugParentHolderChain()
+        {
+            Log.Message($"=== Parent Holder Chain Debug ===");
+            Log.Message($"Weapon: {parent.LabelCap}");
 
+            IThingHolder currentHolder = parent.ParentHolder;
+            int depth = 0;
 
+            while (currentHolder != null && depth < 10) // safety limit
+            {
+                Log.Message($"Level {depth}: {currentHolder.GetType().Name}");
+
+                if (currentHolder is Pawn pawn)
+                {
+                    Log.Message($"  -> Pawn: {pawn.LabelShort}");
+                    break;
+                }
+                else if (currentHolder is Thing thing)
+                {
+                    Log.Message($"  -> Thing: {thing.LabelCap}");
+                }
+
+                // Try to get next level
+                if (currentHolder is IThingHolder holderHolder)
+                {
+                    currentHolder = holderHolder.ParentHolder;
+                }
+                else
+                {
+                    break;
+                }
+
+                depth++;
+            }
+
+            Log.Message($"Final wearer detection: {Wearer?.LabelShort ?? "null"}");
+            Log.Message($"=================================");
+        }
 
         #endregion
 
@@ -159,6 +260,8 @@ namespace Lightsaber
                 _hiltManager.AvailableHilts = lightsaberProps.availableHiltGraphics;
                 minBladeLength = lightsaberProps.minBladeLength1;
                 maxBladeLength = lightsaberProps.maxBladeLength1;
+                minBladeLength2 = lightsaberProps.minBladeLength2;
+                maxBladeLength2 = lightsaberProps.maxBladeLength2;
             }
 
             if (lightsaberSound != null && lightsaberSound.Count > 0)
@@ -171,18 +274,39 @@ namespace Lightsaber
         public override void PostSpawnSetup(bool respawningAfterLoad)
         {
             base.PostSpawnSetup(respawningAfterLoad);
-
-            if (!colorsInitialized)
-            {
-                InitializeColors();
-            }
-
             targetScaleForCore1AndBlade1 = new Vector3(bladeLength, 1f, bladeLength);
             targetScaleForCore2AndBlade2 = new Vector3(bladeLength2, 1f, bladeLength2);
         }
 
-        public Graphic BladeGraphic => GetOrCreateGraphic(ref bladeGraphic, Props?.bladeGraphicData, bladeColor, Props?.bladeGraphicData?.Graphic?.Shader ?? null);
+        private bool creatingGraphic = false;
 
+        public Graphic BladeGraphic
+        {
+            get
+            {
+                if (creatingGraphic) return bladeGraphic; // Prevent recursion
+
+                if (bladeGraphic == null || bladeColor != previousBladeColor || coreColor != previousCoreColor)
+                {
+                    creatingGraphic = true;
+                    try
+                    {
+                        bladeGraphic = null;
+                        GetOrCreateGraphic(ref bladeGraphic, Props?.bladeGraphicData, bladeColor, Props?.bladeGraphicData?.Graphic?.Shader ?? null);
+                        previousBladeColor = bladeColor;
+                        previousCoreColor = coreColor;
+                    }
+                    finally
+                    {
+                        creatingGraphic = false;
+                    }
+                }
+                return bladeGraphic;
+            }
+        }
+
+        private Color previousBladeColor = Color.white;
+        private Color previousCoreColor = Color.white;
 
         public Graphic GetOrCreateGraphic(ref Graphic graphicField, GraphicData graphicData, Color color, Shader shaderOverride)
         {
@@ -199,7 +323,7 @@ namespace Lightsaber
         private float hue = 0f;
         private const float HueChangeRate = 1f;
 
-       
+
         public override void CompTickInterval(int delta)
         {
             if (parent.MapHeld != null)
@@ -246,20 +370,21 @@ namespace Lightsaber
                             effecter.Trigger(new TargetInfo(spawnPos.ToIntVec3(), Wearer.Map), TargetInfo.Invalid);
                             effecter.Cleanup();
 
-                            if (DebugSettings.godMode)
-                                Log.Message($"Lightning at {spawnPos} (Rounded)");
                         }
                     }
                     if (isRGB)
                     {
-                        hue += HueChangeRate / 360f;
-                        if (hue >= 1f) hue = 0f;
-                        bladeColor = Color.HSVToRGB(hue, 1f, 1f);
-                        bladeColor2 = bladeColor;
-                        // Update shader properties with new colors
-                        SetShaderProperties();
-                    }
+                        float ticksPerBeat = (60f * 60f) / 165f;
 
+                        if (Find.TickManager.TicksGame % (int)ticksPerBeat == 0)
+                        {
+                            hue += HueChangeRate / 360f;
+                            if (hue >= 1f) hue = 0f;
+                            bladeColor = Color.HSVToRGB(hue, 1f, 1f);
+                            bladeColor2 = bladeColor;
+                            SetShaderProperties();
+                        }
+                    }
                 }
 
                 if (Wearer != null && Wearer.MapHeld != null && PawnRenderUtility.CarryWeaponOpenly(Wearer) && !IsThrowingWeapon)
@@ -293,12 +418,6 @@ namespace Lightsaber
                                     effecter.offset.RotatedBy(CurrentRotation);
                                     effecter.def.SpawnMaintained(spawnPos.ToIntVec3(), Wearer.Map);
                                     effecter?.EffectTick(parent, parent);
-                                    if (DebugSettings.godMode)
-                                    {
-                                        Log.Message($"[Hilt Effects] Spawning {hiltPart.label}'s " +
-                                                   $"{hiltEffect.EffecterDef.defName} at {spawnPos} " +
-                                                   $"(Interval: {hiltEffect.ticksToMaintain} ticks)");
-                                    }
                                 }
 
 
@@ -316,13 +435,6 @@ namespace Lightsaber
                                     );
 
                                     effecter.Cleanup();
-
-                                    if (DebugSettings.godMode)
-                                    {
-                                        Log.Message($"[Hilt Effects] Spawning {hiltPart.label}'s " +
-                                                   $"{hiltEffect.EffecterDef.defName} at {spawnPos} " +
-                                                   $"(Interval: {hiltEffect.minTime}-{hiltEffect.maxTime} ticks)");
-                                    }
                                 }
                             }
                         }
@@ -344,16 +456,40 @@ namespace Lightsaber
 
         public bool ShouldGlow()
         {
-            if (Wearer != null && parent.MapHeld != null && !Find.CameraDriver.InViewOf(Wearer))
+
+            if (Wearer == null || parent.MapHeld == null || !ForceLightsabers_ModSettings.shouldGlow)
             {
-                IntVec3 positionHeld = GetPosition();
-                if (positionHeld.InBounds(parent.MapHeld) && PawnRenderUtility.CarryWeaponOpenly(Wearer) && !IsThrowingWeapon && ForceLightsabers_ModSettings.shouldGlow)
+                RemoveGlower(parent.MapHeld);
+                return false;
+            }
+
+            if (!Wearer.Spawned || !Wearer.Position.IsValid || !Wearer.Position.InBounds(Wearer.Map))
+            {
+                RemoveGlower(parent.MapHeld);
+                return false;
+            }
+
+            if (!PawnRenderUtility.CarryWeaponOpenly(Wearer) || IsThrowingWeapon)
+            {
+                RemoveGlower(parent.MapHeld);
+                return false;
+            }
+
+            try
+            {
+                if (!Find.CameraDriver.InViewOf(Wearer))
                 {
-                    return true;
+                    RemoveGlower(parent.MapHeld);
+                    return false;
                 }
             }
-            RemoveGlower(parent.MapHeld);
-            return false;
+            catch
+            {
+                RemoveGlower(parent.MapHeld);
+                return false;
+            }
+
+            return true;
         }
 
         private void UpdateGlower()
@@ -394,13 +530,17 @@ namespace Lightsaber
         }
 
 
-        private void RemoveGlower(Map prevMap)
+        public void RemoveGlower(Map prevMap)
         {
-            if (prevMap != null && compGlower != null && prevMap.glowGrid != null)
+            if (compGlower != null)
             {
                 try
                 {
-                    prevMap.glowGrid.DeRegisterGlower(compGlower);
+                    if (prevMap != null && prevMap.glowGrid != null)
+                    {
+                        prevMap.glowGrid.DeRegisterGlower(compGlower);
+                        prevMap.mapDrawer.MapMeshDirty(GetPosition(), MapMeshFlagDefOf.Things);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -430,7 +570,7 @@ namespace Lightsaber
             propertyBlock.SetFloat(ShaderPropertyIDAddon.MainTexScale2, bladeLength2);
             propertyBlock.SetFloat(ShaderPropertyIDAddon.GlowSpeed1, vibrationrate);
             propertyBlock.SetFloat(ShaderPropertyIDAddon.GlowSpeed2, vibrationrate2);
-            
+
 
             if (Props.bladeGraphicData?.shaderParameters != null)
             {
@@ -441,9 +581,13 @@ namespace Lightsaber
             }
         }
 
-        private void InitializeColors()
+        public void InitializeColors(Pawn forcedPawn = null)
         {
-            var pawn = Wearer;
+            if (colorsInitialized) return;
+
+            colorsInitialized = true;
+            var pawn = forcedPawn ?? Wearer;
+
             if (pawn != null)
             {
                 var modExt = pawn.kindDef.GetModExtension<ModExtension_LightsaberPresets>();
@@ -460,14 +604,14 @@ namespace Lightsaber
             {
                 SetColors();
             }
-            colorsInitialized = true; // Mark colors as initialized
+
+            colorsInitialized = true;
             isFlipped = Rand.Chance(0.5f);
             parent.Notify_ColorChanged();
         }
 
         private void SetColors(ModExtension_LightsaberPresets modExt = null)
         {
-
 
             if (modExt != null && modExt.preferredHiltParts != null && modExt.preferredHiltParts.Count > 0)
             {
@@ -504,6 +648,7 @@ namespace Lightsaber
                     })
                     .Where(part => part != null)
                     .ToList();
+                OnHiltPartsChanged(Wearer);
             }
 
 
@@ -565,13 +710,13 @@ namespace Lightsaber
                 }
                 if (modExt.defaultBladeLength2 != null)
                 {
-                    BladeLength2 = Mathf.Clamp(modExt.defaultBladeLength2, minBladeLength, maxBladeLength);
+                    BladeLength2 = Mathf.Clamp(modExt.defaultBladeLength2, minBladeLength2, maxBladeLength2);
                 }
             }
             else
             {
-                BladeLength = Mathf.Lerp(minBladeLength, maxBladeLength, 0.5f);
-                BladeLength2 = Mathf.Lerp(minBladeLength, maxBladeLength, 0.5f);
+                BladeLength = Props.defaultBladeLength > 0 ? Props.defaultBladeLength : Mathf.Lerp(minBladeLength, maxBladeLength, 0.5f);
+                BladeLength2 = Props.defaultBladeLength2 > 0 ? Props.defaultBladeLength2 : Mathf.Lerp(minBladeLength, maxBladeLength, 0.5f);
             }
 
 
@@ -598,8 +743,24 @@ namespace Lightsaber
             }
             else
             {
-                HiltManager.HiltColorOne = GetRandomRGBColor();
-                HiltManager.HiltColorTwo = GetRandomRGBColor();
+                if (parent.Stuff != null && Props.useStuffColor)
+                {
+                    HiltManager.HiltColorOne = parent.Stuff.GetColorForStuff(parent.Stuff);
+                }
+                else
+                {
+                    HiltManager.HiltColorOne = GetRandomRGBColor();
+                }
+                if (parent.Stuff != null && Props.useStuffColor2)
+                {
+                    HiltManager.HiltColorTwo = parent.Stuff.GetColorForStuff(parent.Stuff);
+                }
+                else
+                {
+
+                    HiltManager.HiltColorTwo = GetRandomRGBColor();
+                }
+
             }
 
             // Handle preferred hilts
@@ -619,73 +780,106 @@ namespace Lightsaber
                 HiltManager.SelectedHilt = Props.availableHiltGraphics.RandomElement();
             }
 
-            CompUniqueWeapon uniqueWeaponComp = null;
-            CompBladelinkWeapon bladelinkWeaponComp = null;
+            bool hasOdysseyDLC = ModLister.CheckOdyssey("Unique Weapons");
+            bool hasRoyaltyDLC = ModLister.CheckRoyalty("Persona weapon");
 
-            bool hasUniqueWeapon = ModLister.CheckOdyssey("Unique Weapons") && parent.TryGetComp(out uniqueWeaponComp);
-            bool hasBladelinkWeapon = ModLister.CheckRoyalty("Persona weapon") && parent.TryGetComp(out bladelinkWeaponComp);
-
-            if (ModLister.CheckOdyssey("Unique Weapons") &&
-            hasUniqueWeapon || ModLister.CheckRoyalty("Persona weapon") && hasBladelinkWeapon)
+            // Handle Odyssey DLC
+            if (hasOdysseyDLC)
             {
-                // Check if any traits are LightsaberPresetDef
-                LightsaberPresetDef lightsaberPresetTrait = null;
+                HandleOdysseyDLC();
+            }
 
-                if (uniqueWeaponComp != null)
+            // Handle Royalty DLC
+            if (hasRoyaltyDLC)
+            {
+                HandleRoyaltyDLC();
+            }
+
+            OnHiltPartsChanged(Wearer);
+        }
+
+
+        private void HandleOdysseyDLC()
+        {
+            if (!parent.TryGetComp<CompUniqueWeapon>(out var uniqueWeaponComp))
+                return;
+
+            var lightsaberPresetTrait = uniqueWeaponComp.TraitsListForReading
+                .FirstOrDefault(trait => trait is LightsaberPresetDef) as LightsaberPresetDef;
+
+            ApplyLightsaberPreset(lightsaberPresetTrait);
+        }
+
+        private void HandleRoyaltyDLC()
+        {
+            if (!parent.TryGetComp<CompBladelinkWeapon>(out var bladelinkWeaponComp))
+                return;
+
+            var lightsaberPresetTrait = bladelinkWeaponComp.TraitsListForReading?
+                .FirstOrDefault(trait => trait is LightsaberPresetDef) as LightsaberPresetDef;
+
+            ApplyLightsaberPreset(lightsaberPresetTrait);
+        }
+
+        private void ApplyLightsaberPreset(LightsaberPresetDef lightsaberPresetTrait)
+        {
+            if (lightsaberPresetTrait?.LightsaberPreset == null)
+                return;
+
+            var preset = lightsaberPresetTrait.LightsaberPreset;
+
+            // Apply hilt parts
+            if (preset.preferredHiltParts != null && preset.preferredHiltParts.Count > 0)
+            {
+                var allHiltParts = DefDatabase<HiltPartDef>.AllDefsListForReading;
+                var validPresetParts = preset.preferredHiltParts
+                    .Where(part => part != null && allHiltParts.Contains(part))
+                    .Distinct()
+                    .ToList();
+
+                if (validPresetParts.Any())
                 {
-                    lightsaberPresetTrait = uniqueWeaponComp.TraitsListForReading
-                        .FirstOrDefault(trait => trait is LightsaberPresetDef) as LightsaberPresetDef;
-                }
-
-                if (lightsaberPresetTrait == null && bladelinkWeaponComp != null)
-                {
-                    lightsaberPresetTrait = bladelinkWeaponComp.TraitsListForReading?
-                        .FirstOrDefault(trait => trait is LightsaberPresetDef) as LightsaberPresetDef;
-                }
-
-                if (lightsaberPresetTrait?.LightsaberPreset != null)
-                {
-                    var presetHiltParts = lightsaberPresetTrait.LightsaberPreset.preferredHiltParts;
-                    if (presetHiltParts != null && presetHiltParts.Count > 0)
-                    {
-                        var allHiltParts = DefDatabase<HiltPartDef>.AllDefsListForReading;
-
-                        // Filter only valid parts that exist in the database
-                        var validPresetParts = presetHiltParts
-                            .Where(part => part != null && allHiltParts.Contains(part))
-                            .Distinct()
-                            .ToList();
-
-                        if (validPresetParts.Any())
-                        {
-                            HiltManager.SelectedHiltParts = AllowedCategories
-                                .Select(category =>
-                                    validPresetParts.FirstOrDefault(def => def.category == category))
-                                .Where(part => part != null)
-                                .ToList();
-                        }
-                    }
-
-                    var matchingHilts = lightsaberPresetTrait.LightsaberPreset.preferredHilts
-               .Where(hilt => Props.availableHiltGraphics.Contains(hilt))
-               .ToList();
-
-                    if (matchingHilts.Any())
-                    {
-                        HiltManager.SelectedHilt = matchingHilts.FirstOrDefault();
-                    }
-
-                    HiltManager.HiltColorOne = lightsaberPresetTrait?.LightsaberPreset.HiltColor1 ?? default;
-                    HiltManager.HiltColorTwo = lightsaberPresetTrait?.LightsaberPreset.HiltColor2 ?? default;
-                    bladeColor = lightsaberPresetTrait?.LightsaberPreset.BladeColor1 ?? default;
-                    bladeColor2 = lightsaberPresetTrait?.LightsaberPreset?.BladeColor2 ?? default;
-                    coreColor = lightsaberPresetTrait?.LightsaberPreset.CoreColor1 ?? default;
-                    coreColor2 = lightsaberPresetTrait?.LightsaberPreset.CoreColor2 ?? default;
+                    HiltManager.SelectedHiltParts = AllowedCategories
+                        .Select(category =>
+                            validPresetParts.FirstOrDefault(def => def.category == category))
+                        .Where(part => part != null)
+                        .ToList();
                 }
             }
 
-            
+            // Apply hilt graphic
+            if (preset.preferredHilts != null && Props.availableHiltGraphics != null)
+            {
+                var matchingHilts = preset.preferredHilts
+                    .Where(hilt => Props.availableHiltGraphics.Contains(hilt))
+                    .ToList();
+
+                if (matchingHilts.Any())
+                {
+                    HiltManager.SelectedHilt = matchingHilts.FirstOrDefault();
+                }
+            }
+
+            // Apply colors
+            if (preset.HiltColor1 != null)
+                HiltManager.HiltColorOne = preset.HiltColor1;
+
+            if (preset.HiltColor2 != null)
+                HiltManager.HiltColorTwo = preset.HiltColor2;
+
+            if (preset.BladeColor1 != null)
+                bladeColor = preset.BladeColor1;
+
+            if (preset.BladeColor2 != null)
+                bladeColor2 = preset.BladeColor2;
+
+            if (preset.CoreColor1 != null)
+                coreColor = preset.CoreColor1;
+
+            if (preset.CoreColor2 != null)
+                coreColor2 = preset.CoreColor2;
         }
+        
 
         private Color GetRandomRGBColor()
         {
@@ -761,12 +955,8 @@ namespace Lightsaber
             Scribe_Values.Look(ref stanceRotation, "stanceRotation", 0f);
             Scribe_Values.Look(ref drawOffset, "drawOffset", Vector3.zero);
 
-            Pawn wearer = null;
-            if (Scribe.mode == LoadSaveMode.Saving)
-            {
-                wearer = Wearer;
-            }
-            Scribe_References.Look(ref wearer, "wearer");
+            Scribe_Collections.Look(ref _hiltPartAbilitiesGranted, "hiltPartAbilitiesGranted", LookMode.Def, LookMode.Value);
+            Scribe_Collections.Look(ref _hiltPartHediffsGranted, "hiltPartHediffsGranted", LookMode.Def, LookMode.Value);
         }
 
         #endregion
@@ -794,7 +984,7 @@ namespace Lightsaber
             bool showCustomization = (Wearer.Drafted && (!ForceLightsabers_ModSettings.lightsaberCustomizationUndrafted)) ||
                                    (!Wearer.Drafted && (ForceLightsabers_ModSettings.lightsaberCustomizationUndrafted));
 
-            if (showCustomization)
+            if (showCustomization && Props.canCustomize)
             {
                 yield return new Command_Action
                 {
@@ -847,14 +1037,59 @@ namespace Lightsaber
                     },
                     hotKey = KeyBindingDefOf.Misc3
                 };
+
+                yield return new Command_Target
+                {
+                    defaultLabel = "Copy Hilt Parts From",
+                    defaultDesc = "Target another lightsaber to copy its hilt configuration.",
+                    icon = ContentFinder<Texture2D>.Get("UI/Icons/Gizmo/CopyHilt", false) ?? BaseContent.BadTex,
+                    targetingParams = new TargetingParameters
+                    {
+                        canTargetItems = true,
+                        canTargetBuildings = false,
+                        canTargetPawns = false,
+                        canTargetAnimals = false,
+                        canTargetHumans = false,
+                        mapObjectTargetsMustBeAutoAttackable = false,
+                        validator = (target) =>
+                        {
+                            if (target.Thing == parent) return false; // Can't target self
+                            var targetComp = target.Thing.TryGetComp<Comp_LightsaberBlade>();
+                            return targetComp != null && targetComp.HiltManager?.SelectedHiltParts != null;
+                        }
+                    },
+                    action = (target) =>
+                    {
+                        var targetComp = target.Thing.TryGetComp<Comp_LightsaberBlade>();
+                        if (targetComp != null)
+                        {
+                            CopyHiltPartsFrom(targetComp);
+                            Messages.Message($"Hilt parts copied from {target.Thing.LabelCap}", MessageTypeDefOf.PositiveEvent);
+                        }
+                    },
+                    hotKey = KeyBindingDefOf.Misc4
+                };
             }
+        }
+
+        public void CopyHiltPartsFrom(Comp_LightsaberBlade sourceLightsaber)
+        {
+            if (sourceLightsaber == null || sourceLightsaber.HiltManager?.SelectedHiltParts == null)
+                return;
+
+            HiltManager.SelectedHiltParts = new List<HiltPartDef>(sourceLightsaber.HiltManager.SelectedHiltParts);
+            HiltManager.HiltColorOne = sourceLightsaber.HiltManager.HiltColorOne;
+            HiltManager.HiltColorTwo = sourceLightsaber.HiltManager.HiltColorTwo;
+            HiltManager.SelectedHilt = sourceLightsaber.HiltManager.SelectedHilt;
+            OnHiltPartsChanged(Wearer);
+            parent.Notify_ColorChanged();
         }
 
 
         private void StartSpinAnimation()
         {
             if (Wearer == null) return;
-            AnimationDeflectionTicks = 6000;
+            AnimationDeflectionTicks = 600;
         }
 
 
@@ -864,13 +1099,28 @@ namespace Lightsaber
 
         public List<PawnRenderNode> activeRenderNodes;
 
+        public void RecoverWearerAfterLoad()
+        {
+            if (cachedWearer == null)
+            {
+                cachedWearer = (parent.ParentHolder as Pawn_EquipmentTracker)?.pawn;
+            }
+        }
+
         public override void Notify_Equipped(Pawn pawn)
         {
             base.Notify_Equipped(pawn);
 
-            targetScaleForCore1AndBlade1 = new Vector3(BladeLength, 1f, BladeLength);
-            targetScaleForCore2AndBlade2 = new Vector3(BladeLength2, 1f, BladeLength2);
+            targetScaleForCore1AndBlade1 = new Vector3(1, 1f, 1);
+            targetScaleForCore2AndBlade2 = new Vector3(1, 1f, 1);
             ResetToZero();
+            cachedWearer = pawn;
+            GrantHiltPartAbilities(pawn);
+            if (Props.useTraitColors)
+            {
+                bladeColor = ColorUtility.GetSyntheticCrystalColor(Wearer);
+                bladeColor2 = ColorUtility.GetSyntheticCrystalColor(Wearer);
+            }
 
             if (lightsaberSound != null && lightsaberSound.Count > 0 && selectedSoundEffect != null)
             {
@@ -896,14 +1146,21 @@ namespace Lightsaber
         public override void Notify_Unequipped(Pawn pawn)
         {
             base.Notify_Unequipped(pawn);
-
-            if (cachedWearer == pawn)
+            cachedWearer = null;
+            compEquippable = null;
+            gettingEquippable = false;
+            if (pawn != null && pawn.MapHeld != null)
             {
-                cachedWearer = null;
+                RemoveGlower(pawn.MapHeld);
+            }
+            else
+            {
+                RemoveGlower(parent.MapHeld);
             }
 
-            RemoveGlower(pawn.MapHeld);
+            RemoveHiltPartAbilities(pawn);
             activeRenderNodes = null;
+            dirty = true;
         }
 
         public override List<PawnRenderNode> CompRenderNodes()
@@ -1020,6 +1277,356 @@ namespace Lightsaber
         }
         #endregion
 
+        private void GrantHiltPartAbilities(Pawn pawn)
+        {
+            if (pawn?.abilities == null) return;
+
+            var hiltParts = HiltManager?.SelectedHiltParts;
+            if (hiltParts == null || !hiltParts.Any()) return;
+
+            foreach (var hiltPart in hiltParts)
+            {
+                if (hiltPart?.abilities == null) continue;
+
+                foreach (var abilityDef in hiltPart.abilities)
+                {
+                    if (abilityDef != null && !pawn.abilities.abilities.Any(a => a.def == abilityDef))
+                    {
+                        pawn.abilities.GainAbility(abilityDef);
+                        _hiltPartAbilitiesGranted[hiltPart] = true;
+                    }
+                }
+            }
+
+            foreach (var hiltPart in hiltParts)
+            {
+                if (hiltPart?.hediffDefs == null) continue;
+
+                foreach (var hiltHediff in hiltPart.hediffDefs)
+                {
+                    if (hiltHediff?.hediff == null) continue;
+
+                    var hediffDef = hiltHediff.hediff;
+                    var targetPartDef = hiltHediff.part;
+                    if (pawn.health.hediffSet.GetFirstHediffOfDef(hediffDef) != null) continue;
+                    BodyPartRecord targetPart = null;
+                    if (targetPartDef != null)
+                    {
+                        targetPart = pawn.health.hediffSet.GetNotMissingParts()
+                            .FirstOrDefault(p => p.def == targetPartDef);
+                    }
+                    if (targetPart == null)
+                    {
+                        targetPart = pawn.health.hediffSet.GetNotMissingParts()
+                            .FirstOrDefault(p => p.groups?.Contains(BodyPartGroupDefOf.Torso) == true)
+                            ?? pawn.health.hediffSet.GetNotMissingParts().FirstOrDefault();
+                    }
+
+                    Hediff newHediff = HediffMaker.MakeHediff(hediffDef, pawn, targetPart);
+                    newHediff.Severity = hiltHediff.severity;
+                    pawn.health.AddHediff(newHediff);
+                }
+            }
+        }
+
+        private void RemoveHiltPartAbilities(Pawn pawn)
+        {
+            if (pawn?.abilities == null) return;
+
+            // Remove hediffs first
+            RemoveHediffs(pawn);
+
+            var hiltParts = HiltManager?.SelectedHiltParts;
+            if (hiltParts == null || !hiltParts.Any())
+            {
+                _hiltPartAbilitiesGranted.Clear();
+                return;
+            }
+
+            foreach (var hiltPart in hiltParts)
+            {
+                if (hiltPart?.abilities == null) continue;
+
+                foreach (var abilityDef in hiltPart.abilities)
+                {
+                    if (abilityDef != null && _hiltPartAbilitiesGranted.ContainsKey(hiltPart))
+                    {
+                        var ability = pawn.abilities.abilities.FirstOrDefault(a => a.def == abilityDef);
+                        if (ability != null)
+                        {
+                            pawn.abilities.RemoveAbility(abilityDef);
+                        }
+                    }
+                }
+            }
+
+            _hiltPartAbilitiesGranted.Clear();
+        }
+
+        private void RemoveHediffs(Pawn pawn)
+        {
+            if (pawn?.health?.hediffSet == null) return;
+
+            // Get all hediff defs from all hilt parts
+            var hediffDefsToRemove = new HashSet<HediffDef>();
+            var hiltParts = HiltManager?.SelectedHiltParts;
+
+            foreach (var hiltPart in hiltParts)
+            {
+                if (hiltPart?.hediffDefs == null) continue;
+
+                foreach (var hiltHediff in hiltPart.hediffDefs)
+                {
+                    if (hiltHediff?.hediff != null)
+                    {
+                        hediffDefsToRemove.Add(hiltHediff.hediff);
+                    }
+                }
+            }
+
+            // Remove the hediffs
+            foreach (var hediffDef in hediffDefsToRemove)
+            {
+                var hediffs = pawn.health.hediffSet.hediffs.Where(h => h.def == hediffDef).ToList();
+                foreach (var hediff in hediffs)
+                {
+                    pawn.health.RemoveHediff(hediff);
+                }
+            }
+        }
+
+        public void OnHiltPartsChanged(Pawn pawn)
+        {
+            if (pawn == null) return;
+
+            RemoveHiltPartAbilities(pawn);
+            GrantHiltPartAbilities(pawn);
+
+        }
+
+        public void ValidateAndRecoverState()
+        {
+            try
+            {
+                if (cachedWearer == null || cachedWearer.Destroyed)
+                {
+                    RecoverWearerAfterLoad();
+                }
+                if (!colorsInitialized)
+                {
+                    InitializeColors();
+                }
+                if (bladeGraphic == null)
+                {
+                    bladeGraphic = null; // Force recreation
+                    var graphic = BladeGraphic; // This will recreate it
+                }
+                SetShaderProperties();
+                dirty = true;
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"Error recovering lightsaber state: {ex}");
+            }
+        }
+
+        public void ForceReinitialize()
+        {
+            colorsInitialized = false;
+            bladeGraphic = null;
+            _graphicsInitialized = false;
+            InitializeColors();
+            SetShaderProperties();
+        }
+
+        public override IEnumerable<StatDrawEntry> SpecialDisplayStats()
+        {
+            // First, get and yield base stats
+            foreach (var baseStat in base.SpecialDisplayStats() ?? Enumerable.Empty<StatDrawEntry>())
+            {
+                yield return baseStat;
+            }
+
+            var hiltParts = HiltManager?.SelectedHiltParts;
+            if (hiltParts != null && hiltParts.Any())
+            {
+                // Just show a simple header for all hilt parts
+                yield return new StatDrawEntry(
+                    category: StatCategoryDefOf.Weapon,
+                    label: "Hilt Parts",
+                    valueString: hiltParts.Count.ToString(),
+                    reportText: $"{hiltParts.Count} hilt parts installed",
+                    displayPriorityWithinCategory: 100
+                );
+
+                // Each hilt part
+                foreach (var hiltPart in hiltParts.Where(part => part != null))
+                {
+                    string reportText = hiltPart.description ?? "No description available.";
+
+                    // Add hyperlink hint
+                    reportText += "\n\n" + $"Click to view {hiltPart.LabelCap} details";
+
+                    if (hiltPart.equippedStatOffsets != null && hiltPart.equippedStatOffsets.Any())
+                    {
+                        reportText += "\n\nStat Modifiers:";
+                        foreach (var statMod in hiltPart.equippedStatOffsets)
+                        {
+                            if (statMod?.stat != null)
+                            {
+                                string sign = statMod.value >= 0 ? "+" : "";
+                                reportText += $"\n• {statMod.stat.LabelCap}: {sign}{statMod.value.ToStringByStyle(statMod.stat.toStringStyle)}";
+                            }
+                        }
+                    }
+
+                    // Add abilities section
+                    if (hiltPart.abilities != null && hiltPart.abilities.Any())
+                    {
+                        reportText += "\n\nGrants Abilities:";
+                        foreach (var ability in hiltPart.abilities.Where(ab => ab != null))
+                        {
+                            reportText += $"\n• {ability.LabelCap}";
+                        }
+                    }
+
+                    // Add hediff effects section
+                    if (hiltPart.hediffDefs != null && hiltPart.hediffDefs.Any())
+                    {
+                        reportText += "\n\nHediff Effects:";
+                        foreach (var hediffDef in hiltPart.hediffDefs)
+                        {
+                            if (hediffDef?.hediff != null)
+                            {
+                                string severityText = hediffDef.severity != 0 ?
+                                    $" (Severity: {hediffDef.severity:0.##})" : "";
+                                reportText += $"\n• {hediffDef.hediff.LabelCap}{severityText}";
+                            }
+                        }
+                    }
+
+                    // Add special effects section
+                    if (hiltPart.effects != null && hiltPart.effects.Any())
+                    {
+                        reportText += "\n\nSpecial Effects:";
+                        foreach (var effect in hiltPart.effects.Where(e => e != null && e.EffecterDef != null))
+                        {
+                            reportText += $"\n• {effect.EffecterDef.LabelCap}";
+                            if (effect.minTime > 0 || effect.maxTime > 0)
+                            {
+                                reportText += $" ({effect.minTime}-{effect.maxTime} ticks)";
+                            }
+                        }
+                    }
+
+                    yield return new StatDrawEntry(
+                        category: StatCategoryDefOf.Weapon,
+                        label: $"  {hiltPart.LabelCap}",
+                        valueString: "", // Leave value empty for the part itself
+                        reportText: reportText,
+                        displayPriorityWithinCategory: 150,
+                        hyperlinks: new List<Dialog_InfoCard.Hyperlink> { new Dialog_InfoCard.Hyperlink(hiltPart) }
+                    );
+                }
+            }
+            else
+            {
+                // Show if no hilt parts are installed
+                yield return new StatDrawEntry(
+                    category: StatCategoryDefOf.Weapon,
+                    label: "Hilt Parts",
+                    valueString: "None",
+                    reportText: "No hilt parts installed",
+                    displayPriorityWithinCategory: 100
+                );
+            }
+
+            // Blade Configuration Section
+            string bladeReportText = $"Primary Blade:\n• Length: {BladeLength:0.0}m\n• Color: {GetColorName(bladeColor)}\n• Core: {GetColorName(coreColor)}";
+
+            if (bladeLength2 > 0)
+            {
+                bladeReportText += $"\n\nSecondary Blade:\n• Length: {BladeLength2:0.0}m\n• Color: {GetColorName(bladeColor2)}\n• Core: {GetColorName(coreColor2)}";
+            }
+
+            if (vibrationrate > 0 || vibrationrate2 > 0)
+            {
+                bladeReportText += $"\n\nVibration Rates:\n• Primary: {vibrationrate:0.0}\n• Secondary: {vibrationrate2:0.0}";
+            }
+
+            yield return new StatDrawEntry(
+                category: StatCategoryDefOf.Weapon,
+                label: "Blade Configuration",
+                valueString: $"{BladeLength:0.0}m",
+                reportText: bladeReportText,
+                displayPriorityWithinCategory: 500
+            );
+
+            // Special Features Section
+            List<string> features = new List<string>();
+            if (isRGB) features.Add("RGB Color Cycling");
+            if (Props.useTraitColors) features.Add("Trait-Based Colors");
+
+            if (features.Any())
+            {
+                yield return new StatDrawEntry(
+                    category: StatCategoryDefOf.Weapon,
+                    label: "Special Features",
+                    valueString: features.Count.ToString(),
+                    reportText: string.Join("\n", features.Select(f => $"• {f}")),
+                    displayPriorityWithinCategory: 550
+                );
+            }
+
+            if (selectedSoundEffect != null && lightsaberSound != null && lightsaberSound.Count > 1)
+            {
+                string soundReportText = $"Current sound: {selectedSoundEffect.LabelCap}\n\nAvailable Sounds:";
+                foreach (var sound in lightsaberSound.Where(s => s != null))
+                {
+                    soundReportText += $"\n• {sound.LabelCap}";
+                }
+
+                yield return new StatDrawEntry(
+                    category: StatCategoryDefOf.Weapon,
+                    label: "Sound Profile",
+                    valueString: selectedSoundEffect.LabelCap,
+                    reportText: soundReportText,
+                    displayPriorityWithinCategory: 600,
+                    hyperlinks: new List<Dialog_InfoCard.Hyperlink> { new Dialog_InfoCard.Hyperlink(selectedSoundEffect) }
+                );
+            }
+        }
+
+        // Helper method to get color names
+        private string GetColorName(Color color)
+        {
+            // Simple color name detection
+            if (color == Color.red) return "Red";
+            if (color == Color.blue) return "Blue";
+            if (color == Color.green) return "Green";
+            if (color == Color.yellow) return "Yellow";
+            if (color == Color.cyan) return "Cyan";
+            if (color == Color.magenta) return "Magenta";
+            if (color == Color.white) return "White";
+            if (color == Color.black) return "Black";
+            if (color == Color.gray) return "Gray";
+            if (color == new Color(1f, 0.5f, 0f)) return "Orange";
+            if (color == new Color(0.5f, 0f, 1f)) return "Purple";
+
+            // Try to match common lightsaber colors
+            float r = color.r, g = color.g, b = color.b;
+
+            if (r > 0.9f && g < 0.3f && b < 0.3f) return "Red";
+            if (r < 0.3f && g < 0.3f && b > 0.9f) return "Blue";
+            if (r < 0.3f && g > 0.9f && b < 0.3f) return "Green";
+            if (r > 0.9f && g > 0.9f && b < 0.3f) return "Yellow";
+            if (r < 0.3f && g > 0.9f && b > 0.9f) return "Cyan";
+            if (r > 0.9f && g < 0.3f && b > 0.9f) return "Magenta";
+
+            // For custom colors, show RGB values
+            return $"Custom (R:{r:0.##}, G:{g:0.##}, B:{b:0.##})";
+        }
+
     }
 
 
@@ -1028,18 +1635,42 @@ namespace Lightsaber
     public class CompProperties_LightsaberBlade : CompProperties
     {
         public GraphicData bladeGraphicData;
-        public float minBladeLength2 = 1f;
+        public float defaultBladeLength;
+        public float defaultBladeLength2;
         public float maxBladeLength2 = 1f;
+        public float minBladeLength2 = 1f;
         public float minBladeLength1 = 1f;
         public float maxBladeLength1 = 1f;
+        public bool useStuffColor = false;
+        public bool useStuffColor2 = false;
         public FleckDef Fleck;
         public List<SoundDef> lightsaberSound;
         public List<HiltDef> availableHiltGraphics;
         public List<HiltPartCategoryDef> allowedCategories;
         public List<PawnRenderNodeProperties> renderNodeProperties;
+        public bool canCustomize = true;
+        public bool useTraitColors = false;
+
+        public DialogOptions dialogOptions = new DialogOptions();
         public CompProperties_LightsaberBlade()
         {
             this.compClass = typeof(Comp_LightsaberBlade);
         }
+    }
+
+    public class DialogOptions
+    {
+        public bool showColorMenu = true;
+        public bool showHiltMenu = true;
+        public bool showColorPresets = true;
+        public bool showSoundMenu = true;
+
+        public bool showBladeCustomization = true;
+        public bool showBladeLength1Slider = true;
+        public bool showBladeLength2Slider = true;
+        public bool showBlade1VibrationSlider = true;
+        public bool showBlade2VibrationSlider = true;
+
+
     }
 }

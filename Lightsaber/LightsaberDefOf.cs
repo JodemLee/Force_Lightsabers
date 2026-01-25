@@ -39,6 +39,7 @@ namespace Lightsaber
         public static DutyDef Force_LiveDuel;
         public static DutyDef Force_PrepareToDuelDuty;
         public static LetterDef Force_DuelChallenge;
+        public static QuestScriptDef Force_Lightsaber_AncientHut;
 
     }
 }

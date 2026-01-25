@@ -47,7 +47,6 @@ namespace Lightsaber
                 _lastInterceptTicks = Find.TickManager.TicksGame;
                 _drawInterceptCone = true;
 
-                // Process each lightsaber weapon
                 bool foundLightsaber = false;
                 foreach (var weapon in pawn.equipment?.AllEquipmentListForReading ?? Enumerable.Empty<ThingWithComps>())
                 {
@@ -85,7 +84,6 @@ namespace Lightsaber
                 }
 
                 LightsaberCombatUtility.RedirectProjectile(projectile, pawn);
-                AddEntropy(projectile);
                 LightsaberCombatUtility.CreateScorchMark(pawn);
             }
             catch (Exception ex)
@@ -94,14 +92,6 @@ namespace Lightsaber
             }
         }
 
-        public void AddEntropy(Projectile projectile)
-        {
-            float entropyGain = LightsaberCombatUtility.CalculateEntropyGain(projectile);
-            if (LightsaberCombatUtility.CanGainEntropy(pawn, entropyGain))
-            {
-                pawn.psychicEntropy.TryAddEntropy(entropyGain, overLimit: false);
-            }
-        }
 
         public virtual bool ShouldDeflectProjectile(Projectile projectile)
         {

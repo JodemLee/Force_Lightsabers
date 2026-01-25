@@ -1,5 +1,6 @@
 ﻿using RimWorld;
 using System.Collections.Generic;
+using System.Runtime.Remoting.Messaging;
 using Verse;
 using Verse.AI;
 
@@ -28,7 +29,6 @@ namespace Lightsaber
 
             if (requiredComponent == null)
             {
-                Log.Warning("[TheForce_Psycast] JobDriver_UpgradeLightsaber: Missing required component.");
                 return false;
             }
 
@@ -37,20 +37,17 @@ namespace Lightsaber
 
             if (selectedHiltPart == null)
             {
-                Log.Warning("[TheForce_Psycast] JobDriver_UpgradeLightsaber: selectedHiltPart is null.");
                 return false;
             }
 
             if (!pawn.CanReserveAndReach(requiredComponent, PathEndMode.ClosestTouch, Danger.None, 10 , -1, null, errorOnFailed))
             {
-                Log.Warning($"Failed to reserve required component {requiredComponent.Label} for job {job.def}");
                 return false;
             }
 
             Comp_LightsaberBlade lightsaberComp = pawn.equipment?.Primary?.GetComp<Comp_LightsaberBlade>();
             if (lightsaberComp == null)
             {
-                Log.Warning($"Pawn {pawn.Name} does not have a lightsaber equipped. Job cannot proceed.");
                 Messages.Message($"Pawn {pawn.Name} does not have a lightsaber equipped. Job cannot proceed.", MessageTypeDefOf.RejectInput, false);
                 return false;
             }
@@ -103,7 +100,7 @@ namespace Lightsaber
                 Messages.Message($"Pawn {pawn.Name} has upgraded their lightsaber with the {selectedHiltPart.label}.", MessageTypeDefOf.PositiveEvent, false);
 
                 lightsaberComp.HiltManager.AddHiltPart(selectedHiltPart);
-
+                lightsaberComp.OnHiltPartsChanged(pawn);
                 if (previousHiltPart != null)
                 {
                     lightsaberComp.HiltManager.RemoveHiltPart(previousHiltPart);

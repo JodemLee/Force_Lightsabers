@@ -10,7 +10,6 @@ namespace Lightsaber
     {
         public override float SelectionWeight(Map map, float basePoints)
         {
-            // Only allow this strategy if there's at least one valid duelist on the map
             foreach (Pawn pawn in map.mapPawns.FreeColonists)
             {
                 if (IsValidDuelist(pawn))

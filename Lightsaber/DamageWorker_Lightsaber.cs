@@ -1,4 +1,5 @@
-﻿using RimWorld;
+﻿using HarmonyLib;
+using RimWorld;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -46,12 +47,27 @@ namespace Lightsaber
 
         private DamageResult ApplyToPawn(DamageInfo dinfo, Pawn pawn)
         {
+            DamageInfo workingDinfo = dinfo;
 
             if (pawn.RaceProps.IsMechanoid)
             {
-                var damageExtension = dinfo.Def.GetModExtension<DamageDefExtension>().armorCategoryForMechanoids;
-                dinfo.Def.armorCategory = damageExtension;
-                dinfo.Def.defaultArmorPenetration = dinfo.Def.defaultArmorPenetration / 2;
+                var damageExtension = dinfo.Def.GetModExtension<DamageDefExtension>();
+                if (damageExtension != null && damageExtension.armorCategoryForMechanoids != null)
+                {
+
+                    workingDinfo = new DamageInfo(
+                        def: damageExtension.damage,
+                        amount: dinfo.Amount,
+                        armorPenetration: dinfo.ArmorPenetrationInt * 0.5f, // Reduced AP for mechanoids
+                        angle: dinfo.Angle,
+                        instigator: dinfo.Instigator,
+                        hitPart: dinfo.HitPart,
+                        weapon: dinfo.Weapon,
+                        category: dinfo.Category,
+                        intendedTarget: dinfo.IntendedTarget,
+                        instigatorGuilty: dinfo.InstigatorGuilty
+                    );
+                }
             }
             else
             {
@@ -84,9 +100,11 @@ namespace Lightsaber
                     Effecter effecter = new Effecter(LightsaberDefOf.Force_LClashOne);
                     effecter.Trigger(new TargetInfo(pawn.Position, pawn.Map), TargetInfo.Invalid);
                     effecter.Cleanup();
+
+                    LightsaberCombatUtility.TrySwitchAiStanceAfterParry(attacker, pawn);
+
                     return damageResult;
                 }
-
             }
 
             Map mapHeld = pawn.MapHeld;
@@ -531,8 +549,8 @@ namespace Lightsaber
 
                 shortCircuit.Severity = 1f;
                 instigator.health.AddHediff(shortCircuit);
-                instigator.stances.stunner.StunFor(30, victim);
                 instigator.skills.Notify_SkillDisablesChanged();
+                instigator.jobs.StopAll();
 
                 MoteMaker.ThrowText(instigator.DrawPos, instigator.Map, "Energy Feedback!", Color.yellow);
             }
@@ -566,15 +584,16 @@ namespace Lightsaber
         {
             if (pawn.ageTracker == null) return false;
 
-            // RimWorld uses biological age in years
             return pawn.ageTracker.AgeBiologicalYears < 18;
         }
 
-    }
+        
 
+    }
 
     public class DamageDefExtension : DefModExtension
     {
         public DamageArmorCategoryDef armorCategoryForMechanoids;
+        public DamageDef damage;
     }
 }

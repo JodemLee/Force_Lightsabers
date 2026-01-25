@@ -11,8 +11,20 @@ namespace Lightsaber
     internal class JobGiver_LightsaberDuel : JobGiver_Duel
     {
         protected override bool DisableAbilityVerbs => true;
-        public new const float MinDistOpponentWhenMoving = 1.9f;
-        public new const float MaxFightMoveDist = 2.3f;
+
+        public float minDistOpponentWhenMoving = 1.9f;
+        public float maxFightMoveDist = 2.3f;
+        public float chanceToMoveClose = 0.2f;
+        public float chanceToRetreat = 0.3f;
+        public float chanceToSprint = 0.5f;
+        public IntRange retreatDistanceRange = new IntRange(2, 4);
+        public IntRange expiryIntervalRange = new IntRange(30, 60);
+        public IntRange meleeAttackExpiryInterval = new IntRange(300, 500);
+        public bool enablePathValidation = true;
+        public bool checkOpponentPath = true;
+
+        public new float MinDistOpponentWhenMoving => minDistOpponentWhenMoving;
+        public new float MaxFightMoveDist => maxFightMoveDist;
 
         protected override Job TryGiveJob(Pawn pawn)
         {
@@ -32,10 +44,10 @@ namespace Lightsaber
         {
             Job job = JobMaker.MakeJob(JobDefOf.Goto, target, opponent);
             job.checkOverrideOnExpire = true;
-            job.expiryInterval = Rand.Range(30, 60);
+            job.expiryInterval = expiryIntervalRange.RandomInRange;
 
-            // 50% sprint, 50% walk
-            job.locomotionUrgency = Rand.Value < 0.5f
+            // Use configurable sprint chance
+            job.locomotionUrgency = Rand.Value < chanceToSprint
                 ? LocomotionUrgency.Sprint
                 : LocomotionUrgency.Walk;
 
@@ -54,7 +66,7 @@ namespace Lightsaber
             float rand = Rand.Value;
             IntVec3 baseTarget = duel.selectedTarget.Cell;
 
-            if (rand < 0.2f)
+            if (rand < chanceToMoveClose)
             {
                 IntVec3 target = GenRadial.RadialCellsAround(opponent.Position, MinDistOpponentWhenMoving * 0.8f, false)
                     .Where(c => IsValidDuelMoveCell(pawn, c, opponent, baseTarget, opponent.Position))
@@ -62,7 +74,7 @@ namespace Lightsaber
 
                 if (target.IsValid) return target;
             }
-            else if (rand < 0.3f) // Retreat
+            else if (rand < chanceToRetreat) // Retreat
             {
                 // Calculate direction away from opponent (non-normalized)
                 IntVec3 retreatDir = (pawn.Position - opponent.Position);
@@ -76,8 +88,8 @@ namespace Lightsaber
                         retreatDir.z > 0 ? 1 : (retreatDir.z < 0 ? -1 : 0)
                     );
 
-                    // Random retreat distance (2-4 tiles)
-                    IntVec3 target = pawn.Position + (retreatDir * Rand.Range(2, 4));
+                    // Use configurable retreat distance
+                    IntVec3 target = pawn.Position + (retreatDir * retreatDistanceRange.RandomInRange);
 
                     if (IsValidDuelMoveCell(pawn, target, opponent, baseTarget, opponent.Position))
                         return target;
@@ -110,27 +122,30 @@ namespace Lightsaber
                 return false;
             }
 
-            // Validate path
-            using (PawnPath path = pawn.Map.pathFinder.FindPathNow(pawn.Position, cell, pawn))
+            // Optional path validation
+            if (enablePathValidation)
             {
-                foreach (IntVec3 node in path.NodesReversed)
+                using (PawnPath path = pawn.Map.pathFinder.FindPathNow(pawn.Position, cell, pawn))
                 {
-                    if (node.DistanceTo(opponent.Position) < MinDistOpponentWhenMoving ||
-                        node.DistanceTo(duelCenter) > MaxFightMoveDist)
+                    foreach (IntVec3 node in path.NodesReversed)
                     {
-                        return false;
-                    }
-                }
-
-                // Check opponent's path if moving
-                if (opponentTarget.IsValid && opponent.pather.curPath != null)
-                {
-                    foreach (IntVec3 opponentNode in opponent.pather.curPath.NodesReversed)
-                    {
-                        if (opponentNode.DistanceTo(pawn.Position) < MinDistOpponentWhenMoving ||
-                            opponentNode.DistanceTo(duelCenter) > MaxFightMoveDist)
+                        if (node.DistanceTo(opponent.Position) < MinDistOpponentWhenMoving ||
+                            node.DistanceTo(duelCenter) > MaxFightMoveDist)
                         {
                             return false;
+                        }
+                    }
+
+                    // Optional opponent path checking
+                    if (checkOpponentPath && opponentTarget.IsValid && opponent.pather.curPath != null)
+                    {
+                        foreach (IntVec3 opponentNode in opponent.pather.curPath.NodesReversed)
+                        {
+                            if (opponentNode.DistanceTo(pawn.Position) < MinDistOpponentWhenMoving ||
+                                opponentNode.DistanceTo(duelCenter) > MaxFightMoveDist)
+                            {
+                                return false;
+                            }
                         }
                     }
                 }
@@ -154,11 +169,27 @@ namespace Lightsaber
         protected override Job MeleeAttackJob(Pawn pawn, Thing enemyTarget)
         {
             Job job = JobMaker.MakeJob(JobDefOf.AttackMelee, enemyTarget);
-            job.expiryInterval = ExpiryInterval_Melee.RandomInRange;
+            job.expiryInterval = meleeAttackExpiryInterval.RandomInRange;
             job.checkOverrideOnExpire = true;
             job.expireRequiresEnemiesNearby = true;
             job.killIncappedTarget = false;
             return job;
+        }
+
+        public override ThinkNode DeepCopy(bool resolve = true)
+        {
+            JobGiver_LightsaberDuel obj = (JobGiver_LightsaberDuel)base.DeepCopy(resolve);
+            obj.minDistOpponentWhenMoving = minDistOpponentWhenMoving;
+            obj.maxFightMoveDist = maxFightMoveDist;
+            obj.chanceToMoveClose = chanceToMoveClose;
+            obj.chanceToRetreat = chanceToRetreat;
+            obj.chanceToSprint = chanceToSprint;
+            obj.retreatDistanceRange = retreatDistanceRange;
+            obj.expiryIntervalRange = expiryIntervalRange;
+            obj.meleeAttackExpiryInterval = meleeAttackExpiryInterval;
+            obj.enablePathValidation = enablePathValidation;
+            obj.checkOpponentPath = checkOpponentPath;
+            return obj;
         }
     }
 }

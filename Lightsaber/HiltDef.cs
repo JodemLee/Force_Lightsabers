@@ -36,6 +36,8 @@ namespace Lightsaber
         public List<DamageDef> damageDefs;
         public float commonality = 1f;
         public List<HiltEffectors> effects;
+        public List<AbilityDef> abilities;
+        public List<HiltHediffList> hediffDefs;
 
         private Dictionary<StatDef, float> _statOffsetLookup;
         public Dictionary<StatDef, float> StatOffsetLookup =>
@@ -199,5 +201,16 @@ namespace Lightsaber
                 }
             }
         }
+
+
     }
+
+    public class HiltHediffList
+    {
+        public HediffDef hediff;
+        public float severity => hediff.initialSeverity;
+        public BodyPartDef part;
+    }
+
+
 }

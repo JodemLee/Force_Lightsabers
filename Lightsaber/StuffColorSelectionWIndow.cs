@@ -59,22 +59,18 @@ namespace Lightsaber
 
         public override void DoWindowContents(Rect inRect)
         {
-            // Draw tabs at the top
             DrawTabs(new Rect(0f, 0f, inRect.width, 40f));
 
             if (selectedCategory != null)
             {
                 if (selectedCategory.defName == "CustomRGBA")
                 {
-                    // Draw custom RGBA panel
                     DrawCustomRGBAPanel(new Rect(0f, 50f, inRect.width, inRect.height - 50f));
                 }
                 else
                 {
-                    // Draw search bar
                     DrawSearchBar(new Rect(0f, 50f, inRect.width - 20f, 30f));
 
-                    // Draw content below the search bar
                     Rect contentRect = new Rect(0f, 90f, inRect.width, inRect.height - 90f); // Adjusted y-position for offset
                     DrawContent(contentRect);
                 }
@@ -83,9 +79,8 @@ namespace Lightsaber
 
         private void DrawTabs(Rect rect)
         {
-            // Add a new tab for custom RGBA
             var allCategories = new List<StuffCategoryDef>(categories);
-            allCategories.Add(new StuffCategoryDef { defName = "CustomRGBA", label = "Custom RGBA" });
+            allCategories.Add(new StuffCategoryDef { defName = "CustomRGBA", label = "RGBA" });
 
             float tabWidth = rect.width / allCategories.Count;
             for (int i = 0; i < allCategories.Count; i++)
@@ -99,7 +94,7 @@ namespace Lightsaber
                     Widgets.DrawHighlight(tabRect);
                 }
 
-                if (Widgets.ButtonText(tabRect, category.label))
+                if (Widgets.ButtonText(tabRect, category.LabelCap))
                 {
                     selectedCategory = category;
                     scrollPosition = Vector2.zero;
@@ -109,10 +104,8 @@ namespace Lightsaber
 
         private void DrawSearchBar(Rect rect)
         {
-            // Draw the text field
             searchString = Widgets.TextField(rect, searchString, 25);
 
-            // Draw placeholder text if the search string is empty
             if (string.IsNullOrEmpty(searchString))
             {
                 Text.Anchor = TextAnchor.MiddleLeft;
@@ -137,8 +130,7 @@ namespace Lightsaber
                 return;
             }
 
-            // Adjust the viewRect to account for the offset
-            var viewRect = new Rect(0f, 0f, rect.width - 16f, filteredDefs.Count * 35f + 10f); // Start at y = 0f inside the scroll view
+            var viewRect = new Rect(0f, 0f, rect.width - 16f, filteredDefs.Count * 35f + 10f);
             Widgets.BeginScrollView(rect, ref scrollPosition, viewRect);
 
             float yPos = 0f;
@@ -156,29 +148,65 @@ namespace Lightsaber
 
         private void DrawThingDefRow(Rect rect, ThingDef def, Color defColor, Material defMaterial)
         {
-            // Draw graphic
-            var graphicRect = new Rect(rect.x, rect.y + 5f, 30f, 30f);
+            float rowHeight = rect.height;
+            float padding = 5f;
+
+            // Use a row counter instead of calculating from y position
+            // We'll pass the row index from the calling method
+            int rowIndex = (int)(rect.y / (rowHeight + 5f)); // Adjust this based on your actual spacing
+
+            if (rowIndex % 2 == 0)
+            {
+                Widgets.DrawLightHighlight(rect);
+            }
+
+            if (Mouse.IsOver(rect))
+            {
+                Widgets.DrawHighlight(rect);
+            }
+
+            var iconRect = new Rect(rect.x + padding, rect.y + padding, 24f, 24f);
+
             if (defMaterial != BaseContent.BadMat)
             {
+                Widgets.DrawBoxSolid(iconRect, new Color(0.1f, 0.1f, 0.1f, 0.3f));
                 GUI.color = defColor;
-                GUI.DrawTexture(graphicRect, defMaterial.mainTexture);
+                GUI.DrawTexture(iconRect.ContractedBy(2f), defMaterial.mainTexture);
                 GUI.color = Color.white;
             }
             else
             {
-                Widgets.DrawTextureFitted(graphicRect, BaseContent.BadTex, 1f);
+                Widgets.DrawTextureFitted(iconRect, BaseContent.BadTex, 0.8f);
             }
 
-            // Draw button
-            var buttonRect = new Rect(graphicRect.xMax + 10f, rect.y, rect.width - 120f, 30f);
-            if (Widgets.ButtonText(buttonRect, def.label))
+            var labelRect = new Rect(iconRect.xMax + 10f, rect.y + padding, 150f, rowHeight - (padding * 2));
+            Text.Anchor = TextAnchor.MiddleLeft;
+            Text.Font = GameFont.Small;
+            string label = def.LabelCap;
+
+            if (Text.CalcSize(label).x > labelRect.width)
+            {
+                label = label.Substring(0, Mathf.Min(20, label.Length)) + "...";
+            }
+
+            Widgets.Label(labelRect, label);
+
+            TooltipHandler.TipRegion(rect,
+                $"<b>{def.LabelCap}</b>\n\n{def.description ?? "No description available."}");
+
+            var colorPreviewRect = new Rect(labelRect.xMax + 10f, rect.y + padding, 30f, 24f);
+            Widgets.DrawBoxSolid(colorPreviewRect, defColor);
+            Widgets.DrawBox(colorPreviewRect, 1);
+
+            var buttonRect = new Rect(colorPreviewRect.xMax + 10f, rect.y + padding,
+                                      rect.width - (colorPreviewRect.xMax + 20f), 24f);
+
+            if (Widgets.ButtonText(buttonRect, "Select"))
             {
                 onColorSelected(defColor);
             }
 
-            // Draw color box
-            var colorRect = new Rect(buttonRect.xMax + 5f, rect.y + 5f, 20f, 20f);
-            Widgets.DrawBoxSolid(colorRect, defColor);
+            Text.Anchor = TextAnchor.UpperLeft;
         }
 
         private void DrawCustomRGBAPanel(Rect rect)

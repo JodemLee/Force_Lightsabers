@@ -179,17 +179,14 @@ namespace Lightsaber
                 return;
             }
             MaterialPropertyBlock propertyBlock = Comp_LightsaberBlade.propertyBlock;
-            
-            // Draw blade using exact same matrix
+
             if (weaponNode.BladeMaterial != null)
             {
-                // Extract position from matrix (column 3)
+
                 Vector3 position = new Vector3(matrix.m03, matrix.m13, matrix.m23);
 
-                // Apply Y offset
                 position.y -= 0.001f;
 
-                // Create new matrix with adjusted position
                 Matrix4x4 bladeMatrix = Matrix4x4.TRS(
                     position,
                     matrix.rotation,

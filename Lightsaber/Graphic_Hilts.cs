@@ -7,9 +7,7 @@ namespace Lightsaber
     {
         protected Material mat;
         private HiltManager hiltManager;
-        private bool initialized = false;
         public static readonly string MaskSuffix = "_m";
-        private string lastSelectedHiltGraphicPath;
 
         public override Material MatSingle => MatSingleFor(null);
         public override Material MatWest => MatSingle;

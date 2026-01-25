@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.Remoting.Messaging;
 using System.Text;
 using UnityEngine;
 using Verse;
@@ -83,7 +84,7 @@ namespace Lightsaber
 
             // Draw tabs
             Rect tabRect = new Rect(mainRect.x, mainRect.y, mainRect.width, TabHeight);
-            DrawTabs(tabRect);
+            DrawTabs(tabRect, lightsaberBlade.Props.dialogOptions);
 
             // Content area below tabs
             Rect contentRect = new Rect(mainRect.x, tabRect.yMax + SectionPadding, mainRect.width, mainRect.height - tabRect.height - SectionPadding);
@@ -114,13 +115,29 @@ namespace Lightsaber
             }
         }
 
-        private void DrawTabs(Rect rect)
+        private void DrawTabs(Rect rect, DialogOptions options)
         {
-            float tabWidth = rect.width / Enum.GetValues(typeof(Tab)).Length;
+            // First, get all available tabs based on options
+            List<Tab> availableTabs = new List<Tab>();
 
-            foreach (Tab tab in Enum.GetValues(typeof(Tab)))
+            if (options.showColorMenu) availableTabs.Add(Tab.RGBSelector);
+            if (options.showHiltMenu) availableTabs.Add(Tab.Hilts);
+
+            // If no tabs are available, return early
+            if (availableTabs.Count == 0) return;
+
+            // If current tab is not available, switch to the first available tab
+            if (!availableTabs.Contains(currentTab))
             {
-                Rect tabRect = new Rect(rect.x + (float)tab * tabWidth, rect.y, tabWidth, TabHeight);
+                currentTab = availableTabs[0];
+            }
+
+            float tabWidth = rect.width / availableTabs.Count;
+
+            for (int i = 0; i < availableTabs.Count; i++)
+            {
+                Tab tab = availableTabs[i];
+                Rect tabRect = new Rect(rect.x + (i * tabWidth), rect.y, tabWidth, TabHeight);
 
                 if (currentTab == tab)
                 {
@@ -266,33 +283,53 @@ namespace Lightsaber
                 float yPos = 0;
 
                 // Blade length section
-                yPos = DrawSectionWithHeader(ref yPos, leftColumn.width, "Blade Settings", () =>
+                if (lightsaberBlade.Props.dialogOptions.showBladeCustomization)
                 {
-                    yPos = DrawBladeLengthSlider("Force_VariableBlade1".Translate(), ref lightsaberBlade.bladeLength, leftColumn.width, yPos);
-                    yPos = DrawVibrationSlider("Force_Vibration1".Translate(), ref lightsaberBlade.vibrationrate, leftColumn.width, yPos);
-
-                    if (HasSecondBlade)
+                    yPos = DrawSectionWithHeader(ref yPos, leftColumn.width, "Blade Settings", () =>
                     {
-                        yPos = DrawBladeLengthSlider("Force_VariableBlade2".Translate(), ref lightsaberBlade.bladeLength2, leftColumn.width, yPos);
-                        yPos = DrawVibrationSlider("Force_Vibration2".Translate(), ref lightsaberBlade.vibrationrate2, leftColumn.width, yPos);
-                    }
+                        if (lightsaberBlade.Props.dialogOptions.showBladeLength1Slider)
+                        {
+                            yPos = DrawBladeLengthSlider("Force_VariableBlade1".Translate(), ref lightsaberBlade.bladeLength, leftColumn.width, yPos, lightsaberBlade.Props.minBladeLength1, lightsaberBlade.Props.maxBladeLength1);
 
-                    return yPos;
-                });
+                        }
+                        if (lightsaberBlade.Props.dialogOptions.showBlade1VibrationSlider)
+                        {
+                            yPos = DrawVibrationSlider("Force_Vibration1".Translate(), ref lightsaberBlade.vibrationrate, leftColumn.width, yPos);
+
+                        }
+                        if (HasSecondBlade)
+                        {
+                            if (lightsaberBlade.Props.dialogOptions.showBladeLength2Slider)
+                            {
+                                yPos = DrawBladeLengthSlider("Force_VariableBlade2".Translate(), ref lightsaberBlade.bladeLength2, leftColumn.width, yPos, lightsaberBlade.Props.minBladeLength2, lightsaberBlade.Props.maxBladeLength2);
+
+                            }
+                            if (!lightsaberBlade.Props.dialogOptions.showBlade2VibrationSlider)
+                            {
+                                yPos = DrawVibrationSlider("Force_Vibration2".Translate(), ref lightsaberBlade.vibrationrate2, leftColumn.width, yPos);
+                            }
+                        }
+                        return yPos;
+                    });
+                }
 
                 // Sound selector
-                yPos = DrawSectionWithHeader(ref yPos, leftColumn.width, "Force_SoundSelector".Translate(), () =>
+                if (lightsaberBlade.Props.dialogOptions.showSoundMenu)
                 {
-                    DrawSoundSelector(new Rect(0, yPos, leftColumn.width, 150f), yPos);
-                    return yPos + 160f;
-                });
-
-
-                yPos = DrawSectionWithHeader(ref yPos, leftColumn.width, "Force_Presets".Translate(), () =>
+                    yPos = DrawSectionWithHeader(ref yPos, leftColumn.width, "Force_SoundSelector".Translate(), () =>
+                    {
+                        DrawSoundSelector(new Rect(0, yPos, leftColumn.width, 150f), yPos);
+                        return yPos + 160f;
+                    });
+                }
+                if (lightsaberBlade.Props.dialogOptions.showColorPresets)
                 {
-                    DrawPresets(new Rect(0, yPos, leftColumn.width, 120f));
-                    return yPos + 130f;
-                });
+                    yPos = DrawSectionWithHeader(ref yPos, leftColumn.width, "Force_Presets".Translate(), () =>
+                    {
+                        DrawPresets(new Rect(0, yPos, leftColumn.width, 120f));
+                        return yPos + 130f;
+                    });
+                }
             }
             finally
             {
@@ -423,7 +460,7 @@ namespace Lightsaber
         }
 
 
-        private float DrawBladeLengthSlider(string label, ref float bladeLength, float width, float yPos)
+        private float DrawBladeLengthSlider(string label, ref float bladeLength, float width, float yPos, float minValue, float maxValue)
         {
             // Draw label
             Widgets.Label(new Rect(0f, yPos, 200f, 22f), label);
@@ -433,8 +470,8 @@ namespace Lightsaber
             bladeLength = Widgets.HorizontalSlider(
                 new Rect(0f, yPos + 25f, width - 80f, 20f),
                 bladeLength,
-                lightsaberBlade.Props.minBladeLength1,
-                lightsaberBlade.Props.maxBladeLength1
+                minValue,
+                maxValue
             );
 
             // Display current value
@@ -550,25 +587,24 @@ namespace Lightsaber
 
         private void DrawPresets(Rect inRect)
         {
-
             var presets = new Dictionary<string, Color>
-                {
-                    { "Blue", new Color(0, 0, 1) },
-                    { "Red", new Color(1, 0, 0) },
-                    { "Green", new Color(0, 1, 0) },
-                    { "Yellow", new Color(1, 1, 0) },
-                    { "Purple", new Color(0.5f, 0, 0.5f) },
-                    { "Orange", new Color(1, .64f, 0) },
-                    { "White", new Color(1, 1, 1) },
-                    { "Cyan", new Color(0, 1, 1) },
-                    { "Magenta", new Color(1, 0, 1) }
-                };
-
+    {
+        { "Blue", new Color(0, 0, 1) },
+        { "Red", new Color(1, 0, 0) },
+        { "Green", new Color(0, 1, 0) },
+        { "Yellow", new Color(1, 1, 0) },
+        { "Purple", new Color(0.5f, 0, 0.5f) },
+        { "Orange", new Color(1, .64f, 0) },
+        { "White", new Color(1, 1, 1) },
+        { "Cyan", new Color(0, 1, 1) },
+        { "Magenta", new Color(1, 0, 1) },
+        { "Darklight", DarklightUtility.DefaultDarklight }
+    };
 
             var colorPart = lightsaberBlade.HiltManager.SelectedHiltParts
                             .FirstOrDefault(p =>
-                                                p.category != null &&
-                                                p.category.canChangeColor);
+                                            p.category != null &&
+                                            p.category.canChangeColor);
 
             if (colorPart == LightsaberDefOf.Force_SyntheticKyberCrystalHiltPart)
             {
@@ -586,6 +622,11 @@ namespace Lightsaber
                 if (pawn.story?.favoriteColor != null) presets.Add("Favorite", pawn.story.favoriteColor.color);
             }
 
+            // Add "More Colors..." button to the end of the presets
+            // Create a copy of presets and add the extra button
+            var allButtons = new Dictionary<string, Color>(presets);
+            const string moreColorsKey = "More Colors...";
+
             // Layout parameters
             const float buttonWidth = 90f;
             const float buttonHeight = 25f;
@@ -599,8 +640,9 @@ namespace Lightsaber
             int columns = Mathf.FloorToInt((inRect.width - columnPadding) / elementWidth);
             columns = Mathf.Clamp(columns, 2, 6); // Minimum 2, maximum 6 columns
 
-            // Calculate required height
-            int rows = Mathf.CeilToInt((float)presets.Count / columns);
+            // Calculate required height - include the "More Colors..." button
+            int totalButtonCount = allButtons.Count + 1; // +1 for the "More Colors..." button
+            int rows = Mathf.CeilToInt((float)totalButtonCount / columns);
             float totalHeight = rows * (buttonHeight + verticalSpacing);
 
             // Begin scroll view if needed
@@ -614,9 +656,9 @@ namespace Lightsaber
                 Widgets.BeginScrollView(inRect, ref presetScrollPos, viewRect);
             }
 
-            // Draw presets in grid
+            // Draw preset buttons in grid
             int index = 0;
-            foreach (var preset in presets)
+            foreach (var preset in allButtons)
             {
                 int row = index / columns;
                 int col = index % columns;
@@ -632,6 +674,7 @@ namespace Lightsaber
                     confirmAction(preset.Value, coreColor, preset.Value, coreColor2);
                     SyncToColor(preset.Value, coreColor, preset.Value, coreColor2);
                     UpdateCurrentColor();
+
                     lightsaberBlade.SetShaderProperties();
                 }
 
@@ -646,10 +689,39 @@ namespace Lightsaber
                 Widgets.DrawBox(swatchRect);
 
                 // Tooltip
-                TooltipHandler.TipRegion(buttonRect, $"RGB: {preset.Value.r:F2}, {preset.Value.g:F2}, {preset.Value.b:F2}");
+                TooltipHandler.TipRegion(buttonRect, $"RGB: {preset.Value.r * 255:F0}, {preset.Value.g * 255:F0}, {preset.Value.b * 255:F0}");
 
                 index++;
             }
+
+            // Draw "More Colors..." button at the end
+            int lastIndex = allButtons.Count;
+            int lastRow = lastIndex / columns;
+            int lastCol = lastIndex % columns;
+
+            float lastX = viewRect.x + lastCol * elementWidth;
+            float lastY = viewRect.y + lastRow * (buttonHeight + verticalSpacing);
+
+            Rect moreColorsButtonRect = new Rect(lastX, lastY, buttonWidth + colorSwatchSize + 2f, buttonHeight);
+
+            if (Widgets.ButtonText(moreColorsButtonRect, moreColorsKey))
+            {
+                SoundDefOf.Click.PlayOneShotOnCamera();
+
+                // Open the extended color dialog
+                Action<Color> onColorSelected = (selectedColor) =>
+                {
+                    // Apply the selected color from the extended dialog
+                    confirmAction(selectedColor, coreColor, selectedColor, coreColor2);
+                    SyncToColor(selectedColor, coreColor, selectedColor, coreColor2);
+                    UpdateCurrentColor();
+                    lightsaberBlade.SetShaderProperties();
+                };
+
+                Find.WindowStack.Add(new Dialog_ExtendedColorPresets(onColorSelected));
+            }
+
+            TooltipHandler.TipRegion(moreColorsButtonRect, "Open extended color palette with more color options");
 
             if (useScroll)
             {
@@ -774,7 +846,7 @@ namespace Lightsaber
             {
                 ShowColorPicker(true);
                 lightsaberBlade.parent.SetColor(lightsaberBlade.HiltManager.HiltColorOne);
-               
+
             }
 
             // Secondary color
@@ -794,7 +866,7 @@ namespace Lightsaber
                 }
             }
 
-           
+
 
             return yPos + controlHeight + verticalSpacing; // Return position including the bottom spacing
         }
@@ -1249,19 +1321,100 @@ namespace Lightsaber
             Widgets.Label(reqRect, reqText);
             Text.Font = GameFont.Small;
 
+            float currentY = nameRect.yMax + elementSpacing;
+
             // Stats
-            float statY = nameRect.yMax + elementSpacing;
             if (part.equippedStatOffsets != null && part.equippedStatOffsets.Count > 0)
             {
                 Text.Font = GameFont.Tiny;
                 foreach (var statMod in part.equippedStatOffsets)
                 {
-                    Rect statRect = new Rect(padding + indent + 1, statY, width - padding * 2 - indent, lineHeight);
+                    Rect statRect = new Rect(padding + indent + 1, currentY, width - padding * 2 - indent, lineHeight);
                     Widgets.Label(statRect, $"• {statMod.stat.label}: {statMod.value.ToStringWithSign("0.#")}");
-                    statY += lineHeight + elementSpacing * 0.5f;
+                    currentY += lineHeight + elementSpacing * 0.5f;
                 }
                 Text.Font = GameFont.Small;
-                statY += elementSpacing;
+                currentY += elementSpacing;
+            }
+
+            // Effects
+            if (part.effects != null && part.effects.Count > 0)
+            {
+                Text.Font = GameFont.Tiny;
+                Rect effectsHeaderRect = new Rect(padding + 1, currentY, width - padding * 2, lineHeight);
+                Widgets.Label(effectsHeaderRect, "Effects:".Colorize(ColoredText.TipSectionTitleColor));
+                currentY += lineHeight;
+
+                foreach (var effect in part.effects)
+                {
+                    Rect effectRect = new Rect(padding + indent + 1, currentY, width - padding * 2 - indent, lineHeight);
+                    Widgets.Label(effectRect, $"• {effect.ToString()}");
+                    currentY += lineHeight + elementSpacing * 0.5f;
+                }
+                Text.Font = GameFont.Small;
+                currentY += elementSpacing;
+            }
+
+            // Abilities
+            if (part.abilities != null && part.abilities.Count > 0)
+            {
+                Text.Font = GameFont.Tiny;
+                Rect abilitiesHeaderRect = new Rect(padding + 1, currentY, width - padding * 2, lineHeight);
+                Widgets.Label(abilitiesHeaderRect, "Abilities:".Colorize(ColoredText.TipSectionTitleColor));
+                currentY += lineHeight;
+
+                foreach (var ability in part.abilities)
+                {
+                    Rect abilityRect = new Rect(padding + indent + 1, currentY, width - padding * 2 - indent, lineHeight);
+                    Widgets.Label(abilityRect, $"• {ability.label}");
+                    currentY += lineHeight + elementSpacing * 0.5f;
+                }
+                Text.Font = GameFont.Small;
+                currentY += elementSpacing;
+            }
+
+            // Hediffs
+            if (part.hediffDefs != null && part.hediffDefs.Count > 0)
+            {
+                Text.Font = GameFont.Tiny;
+                Rect hediffsHeaderRect = new Rect(padding + 1, currentY, width - padding * 2, lineHeight);
+                Widgets.Label(hediffsHeaderRect, "Hediffs:".Colorize(ColoredText.TipSectionTitleColor));
+                currentY += lineHeight;
+
+                foreach (var hiltHediff in part.hediffDefs)
+                {
+                    if (hiltHediff?.hediff == null) continue;
+
+                    Rect hediffRect = new Rect(padding + indent + 1, currentY, width - padding * 2 - indent, lineHeight);
+                    string displayText = $"• {hiltHediff.hediff.label}";
+                    if (hiltHediff.part != null)
+                    {
+                        displayText += $" ({hiltHediff.part.LabelCap})";
+                    }
+
+                    Widgets.Label(hediffRect, displayText);
+                    currentY += lineHeight + elementSpacing * 0.5f;
+                }
+                Text.Font = GameFont.Small;
+                currentY += elementSpacing;
+            }
+
+            // Bonus Damage Hediffs
+            if (part.bonusDamageHediff != null && part.bonusDamageHediff.Count > 0)
+            {
+                Text.Font = GameFont.Tiny;
+                Rect bonusDamageHeaderRect = new Rect(padding + 1, currentY, width - padding * 2, lineHeight);
+                Widgets.Label(bonusDamageHeaderRect, "Bonus Damage:".Colorize(ColoredText.TipSectionTitleColor));
+                currentY += lineHeight;
+
+                foreach (var hediff in part.bonusDamageHediff)
+                {
+                    Rect bonusDamageRect = new Rect(padding + indent + 1, currentY, width - padding * 2 - indent, lineHeight);
+                    Widgets.Label(bonusDamageRect, $"• {hediff.label}");
+                    currentY += lineHeight + elementSpacing * 0.5f;
+                }
+                Text.Font = GameFont.Small;
+                currentY += elementSpacing;
             }
 
             // Description
@@ -1270,17 +1423,17 @@ namespace Lightsaber
                 Text.Font = GameFont.Tiny;
                 Rect descRect = new Rect(
                     padding + 1,
-                    statY + elementSpacing,
+                    currentY,
                     width - padding * 2,
                     Text.CalcHeight(part.description, width - padding * 2)
                 );
                 Widgets.Label(descRect, part.description.Colorize(new Color(0.8f, 0.8f, 0.8f)));
-                statY += descRect.height + elementSpacing;
+                currentY += descRect.height + elementSpacing;
                 Text.Font = GameFont.Small;
             }
 
             // Click target
-            if (Widgets.ButtonInvisible(new Rect(0, yPos, width, statY - yPos + padding)))
+            if (Widgets.ButtonInvisible(new Rect(0, yPos, width, currentY - yPos + padding)))
             {
                 selectedPart = part;
                 SoundDefOf.Click.PlayOneShotOnCamera();
@@ -1292,22 +1445,58 @@ namespace Lightsaber
         private float CalculatePartHeight(HiltPartDef part)
         {
             const float baseHeight = 44f;
-            const float statHeight = 20f;
+            const float lineHeight = 20f;
             const float descLineHeight = 16f;
             const float minHeight = 54f;
+            const float sectionSpacing = 8f;
 
             float height = baseHeight;
 
+            // Stats
             if (part.equippedStatOffsets != null)
             {
-                height += part.equippedStatOffsets.Count * (statHeight + 3f);
+                height += part.equippedStatOffsets.Count * (lineHeight + 3f);
+                if (part.equippedStatOffsets.Count > 0) height += sectionSpacing;
             }
 
+            // Effects
+            if (part.effects != null && part.effects.Count > 0)
+            {
+                height += lineHeight; // Header
+                height += part.effects.Count * (lineHeight + 3f);
+                height += sectionSpacing;
+            }
+
+            // Abilities
+            if (part.abilities != null && part.abilities.Count > 0)
+            {
+                height += lineHeight; // Header
+                height += part.abilities.Count * (lineHeight + 3f);
+                height += sectionSpacing;
+            }
+
+            // Hediffs
+            if (part.hediffDefs != null && part.hediffDefs.Count > 0)
+            {
+                height += lineHeight; // Header
+                height += part.hediffDefs.Count * (lineHeight + 3f);
+                height += sectionSpacing;
+            }
+
+            // Bonus Damage Hediffs
+            if (part.bonusDamageHediff != null && part.bonusDamageHediff.Count > 0)
+            {
+                height += lineHeight; // Header
+                height += part.bonusDamageHediff.Count * (lineHeight + 3f);
+                height += sectionSpacing;
+            }
+
+            // Description
             if (!part.description.NullOrEmpty())
             {
                 float descWidth = InitialSize.x - 40f;
                 int descLines = Mathf.CeilToInt(Text.CalcHeight(part.description, descWidth) / descLineHeight);
-                height += descLines * descLineHeight + 10f;
+                height += descLines * descLineHeight + sectionSpacing;
             }
 
             return Mathf.Max(height, minHeight);
@@ -1340,6 +1529,7 @@ namespace Lightsaber
             };
 
             pawn.jobs.StartJob(job, JobCondition.InterruptForced, null, true);
+
         }
     }
 }

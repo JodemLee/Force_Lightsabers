@@ -14,7 +14,7 @@ namespace Lightsaber.Ability
         {
             if (target.Pawn == null)
             {
-                Messages.Message("Invalid target.", MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_InvalidTarget".Translate(), MessageTypeDefOf.RejectInput);
                 return;
             }
 
@@ -30,7 +30,7 @@ namespace Lightsaber.Ability
             }
             else
             {
-                Messages.Message("No breathing pathways left to target.", MessageTypeDefOf.RejectInput);
+                Messages.Message("Force_NoBreathingPathwaysLeft".Translate(), MessageTypeDefOf.RejectInput);
             }
         }
 
@@ -49,14 +49,14 @@ namespace Lightsaber.Ability
             if (target.Pawn == null)
             {
                 if (throwMessages)
-                    Messages.Message("Invalid target.", MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_InvalidTarget".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
             if (FindBreathingTarget(target.Pawn) == null)
             {
                 if (throwMessages)
-                    Messages.Message("No breathing pathways left to target.", MessageTypeDefOf.RejectInput);
+                    Messages.Message("Force_NoBreathingPathwaysLeft".Translate(), MessageTypeDefOf.RejectInput);
                 return false;
             }
 
@@ -70,7 +70,7 @@ namespace Lightsaber.Ability
                 var part = FindBreathingTarget(target.Pawn);
                 if (part != null)
                 {
-                    return "TargetBreathingPathway".Translate() + ": " + part.Label;
+                    return "Force_TargetBreathingPathway".Translate() + ": " + part.Label;
                 }
             }
             return base.ExtraLabelMouseAttachment(target);

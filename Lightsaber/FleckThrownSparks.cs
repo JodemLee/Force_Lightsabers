@@ -18,7 +18,6 @@ namespace Lightsaber
         public float rotationRate;
         public FleckAttachLink link;
 
-        private Vector3 attacheeLastPosition;
         public float orbitSpeed;
         public float archHeight;
         public float? archDuration;

@@ -11,32 +11,26 @@ namespace Lightsaber
     [StaticConstructorOnStartup]
     public static class LightsaberGraphicsUtil
     {
-        // Constants for offsets
         private const float HiltYOffset = 0.001f;
         private const float BladeYOffset = 0f;
 
-        // Cached values for performance
         public static Quaternion rotationCache;
         private static Mesh meshCache;
         private static Mesh meshFlipCache;
         private static float? previousAngle;
 
-        // Cached offset
         private static readonly Vector3 bladeOffset = new Vector3(0f, BladeYOffset, 0f);
         private static readonly Vector3 hiltOffset = new Vector3(0f, HiltYOffset, 0f);
 
-        // Cached Type references
         private static readonly Type smyhType = Type.GetType("ShowMeYourHands.ShowMeYourHandsMain, ShowMeYourHands");
         private static readonly Type tupleType = Type.GetType("System.Tuple`2[[UnityEngine.Vector3, UnityEngine.CoreModule],[System.Single, mscorlib]], mscorlib");
 
-        // Cached FieldInfo
         private static FieldInfo weaponLocationsField;
         private static bool weaponLocationsFieldInitialized;
         private static readonly object weaponLocationsLock = new object();
 
         static LightsaberGraphicsUtil()
         {
-            // Initialize cached field info
             InitializeWeaponLocationsField();
         }
 
@@ -57,17 +51,21 @@ namespace Lightsaber
 
         public static void DrawLightsaberGraphics(Thing eq, Vector3 drawLoc, float angle, bool flip, Comp_LightsaberBlade compLightsaberBlade)
         {
-            // Null check for compLightsaberBlade
-            if (compLightsaberBlade == null || compLightsaberBlade.parent == null)
-            {
+            if (compLightsaberBlade == null || compLightsaberBlade.parent == null || compLightsaberBlade.parent.Destroyed)
                 return;
+
+            if (compLightsaberBlade.Wearer == null)
+            {
+                compLightsaberBlade.RecoverWearerAfterLoad();
+                if (compLightsaberBlade.Wearer == null)
+                {
+                    return;
+                }
             }
 
-            // Null check for bladeGraphic
-            var bladeGraphic = compLightsaberBlade.BladeGraphic;
-            if (bladeGraphic == null)
+            if (!compLightsaberBlade.colorsInitialized)
             {
-                return;
+                compLightsaberBlade.InitializeColors();
             }
 
             compLightsaberBlade.UpdateScalingAndOffset();
@@ -116,38 +114,41 @@ namespace Lightsaber
             }
 
             if (compLightsaberBlade?.Wearer == null) return;
+            var bladeGraphic = compLightsaberBlade.BladeGraphic;
             var wearer = compLightsaberBlade.Wearer;
             MaterialPropertyBlock propertyBlock = Comp_LightsaberBlade.propertyBlock;
             compLightsaberBlade.SetShaderProperties();
             if (wearer != null && wearer.health?.hediffSet?.GetFirstHediffOfDef(LightsaberDefOf.Force_LightsaberShortCircuit) == null)
             {
-                // Get the appropriate mesh for the current rotation
-                Mesh bladeRenderMesh = bladeGraphic.MeshAt(wearer.Rotation);
-                var bladeMatrix = Matrix4x4.TRS(
-                    bladeDrawLoc,
-                    flip ? Quaternion.AngleAxis(-angle, Vector3.up) : rotationCache,
-                    flip ? new Vector3(-compLightsaberBlade.currentScaleForCore1AndBlade1.x,
-                                      compLightsaberBlade.currentScaleForCore1AndBlade1.y,
-                                      compLightsaberBlade.currentScaleForCore1AndBlade1.z)
-                         : compLightsaberBlade.currentScaleForCore1AndBlade1
-                );
 
-                Graphics.DrawMesh(
-                    bladeRenderMesh,
-                    bladeMatrix,
-                    bladeGraphic.MatSingle,
-                    0,
-                    null,
-                    0,
-                    propertyBlock
-                );
+                if (bladeGraphic != null)
+                {
+                    // Get the appropriate mesh for the current rotation
+                    Mesh bladeRenderMesh = bladeGraphic.MeshAt(wearer.Rotation);
+                    var bladeMatrix = Matrix4x4.TRS(
+                        bladeDrawLoc,
+                        flip ? Quaternion.AngleAxis(-angle, Vector3.up) : rotationCache,
+                        flip ? new Vector3(-compLightsaberBlade.currentScaleForCore1AndBlade1.x,
+                                          compLightsaberBlade.currentScaleForCore1AndBlade1.y,
+                                          compLightsaberBlade.currentScaleForCore1AndBlade1.z)
+                             : compLightsaberBlade.currentScaleForCore1AndBlade1
+                    );
+
+                    Graphics.DrawMesh(
+                        bladeRenderMesh,
+                        bladeMatrix,
+                        bladeGraphic.MatSingle,
+                        0,
+                        null,
+                        0,
+                        propertyBlock
+                    );
+                }
             }
 
-            // Draw hilt (unchanged)
             var hiltManager = compLightsaberBlade.HiltManager;
             if (hiltManager != null)
             {
-                // Get or create hilt graphic if needed
                 hiltManager.GetHiltGraphic();
 
                 if (hiltManager.SelectedHilt?.graphicData?.Graphic != null)
@@ -175,7 +176,6 @@ namespace Lightsaber
                 }
                 else
                 {
-                    // Fallback to default hilt graphic
                     var hiltMaterial = compLightsaberBlade.parent.Graphic?.MatSingle;
                     var hiltMatrix = Matrix4x4.TRS(
                     hiltDrawLoc,

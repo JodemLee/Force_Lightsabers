@@ -20,7 +20,7 @@ namespace Lightsaber
         public static readonly Shader LightsaberGlowShader = LoadShader(Path.Combine(_rootPathUnlit, "LightsaberGlowShader.shader"));
         public static readonly Shader LightsaberGlowShaderSolid = LoadShader(Path.Combine(_rootPathUnlit, "LightsaberGlowShaderSolid.shader"));
 
-        public static AssetBundle ForceBundle
+        public static AssetBundle LightsaberBundle
         {
             get
             {
@@ -46,27 +46,18 @@ namespace Lightsaber
         private static Shader LoadShader(string shaderName)
         {
             _lookupShaders ??= new Dictionary<string, Shader>();
-            try
+            if (!_lookupShaders.ContainsKey(shaderName))
             {
-                if (!_lookupShaders.ContainsKey(shaderName))
-                {
-                    _lookupShaders[shaderName] = ForceBundle.LoadAsset<Shader>(shaderName);
-                }
+                _lookupShaders[shaderName] = LightsaberBundle.LoadAsset<Shader>(shaderName);
+            }
 
-                Shader shader = _lookupShaders[shaderName];
-                if (shader == null)
-                {
-                    throw new Exception($"Shader '{shaderName}' " +
-                                        $"is null after loading.");
-                }
-                return shader;
-            }
-            catch (Exception ex)
+            Shader shader = _lookupShaders[shaderName];
+            if (shader == null)
             {
-                Log.Warning($"Failed to load shader: {shaderName}. " +
-                              $"Exception: {ex.Message}");
-                return ShaderDatabase.DefaultShader;
+                throw new Exception($"Shader '{shaderName}' " +
+                                    $"is null after loading.");
             }
+            return shader;
         }
     }
 
